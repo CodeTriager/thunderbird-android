@@ -19,6 +19,7 @@ import app.k9mail.core.ui.legacy.designsystem.atom.icon.Icons
 import app.k9mail.feature.launcher.FeatureLauncherActivity
 import app.k9mail.feature.launcher.FeatureLauncherTarget
 import com.fsck.k9.ui.R
+import com.fsck.k9.ui.backgroundstatus.BackgroundStatusActivity
 import com.fsck.k9.ui.base.livedata.observeNotNull
 import com.fsck.k9.ui.settings.account.AccountSettingsActivity
 import com.fsck.k9.view.DraggableFrameLayout
@@ -96,6 +97,12 @@ class SettingsListFragment : Fragment(), ItemTouchCallback {
                 text = getString(R.string.general_settings_title),
                 navigationAction = R.id.action_settingsListScreen_to_generalSettingsScreen,
                 icon = Icons.Outlined.Settings,
+            )
+
+            addIntent(
+                text = getString(R.string.background_status_title),
+                icon = Icons.Outlined.Notifications,
+                intent = BackgroundStatusActivity.createIntent(requireContext()),
             )
 
             addSection(title = getString(R.string.accounts_title)) {

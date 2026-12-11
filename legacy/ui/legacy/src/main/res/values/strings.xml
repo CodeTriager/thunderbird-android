@@ -735,6 +735,7 @@
     <string name="expand_folders">Expand Folders</string>
 
     <string name="integrated_inbox_title">Unified Inbox</string>
+    <string name="account_filter_all">All</string>
     <!-- Detail of the Unified Inbox, e.g. when choosing what a widget shows. -->
     <string name="unified_inbox_detail">Messages in the inbox of every account</string>
     <string name="unified_outbox_title">Unified Outbox</string>
@@ -1181,4 +1182,38 @@ You can keep this message and use it as a backup for your secret key. If you wan
     <string name="debug_invalidate_access_token_already_modified">Stored access token already modified.</string>
     <string name="debug_feature_flags">DEBUG: Feature Flags</string>
     <string name="no_network_message_will_be_sent_later_toast">Offline. Message will be sent once connection is available</string>
+
+    <!-- Fork: notification reliability -->
+    <string name="background_status_title">Notifications &amp; background</string>
+    <string name="background_status_notifications">Notifications</string>
+    <string name="background_status_allowed">Allowed</string>
+    <string name="background_status_blocked">Not allowed</string>
+    <string name="background_status_action_open_settings">Open settings</string>
+    <string name="background_status_battery">Battery optimization</string>
+    <string name="background_status_battery_exempt">Not restricted</string>
+    <string name="background_status_battery_optimized">Restricted – Android may delay or skip mail checks</string>
+    <string name="background_status_vendor">App launch (Honor/Huawei)</string>
+    <string name="background_status_vendor_value">Can\'t be checked automatically. Set this app to \"Manage manually\" and enable all three switches.</string>
+    <string name="background_status_background_sync">Background sync in this app</string>
+    <string name="background_status_background_sync_off">Disabled in General settings → Network</string>
+    <string name="background_status_push">Push</string>
+    <string name="background_status_push_off">Off – mail is only checked periodically. Enable Push in the account settings under \"Fetching mail\".</string>
+    <string name="background_status_push_listening">Active, waiting for new mail</string>
+    <string name="background_status_push_initializing">Starting…</string>
+    <string name="background_status_push_wait_network">Waiting for network</string>
+    <string name="background_status_push_wait_sync">Paused – background sync is disabled in the system</string>
+    <string name="background_status_push_alarm_missing">Paused – permission for alarms &amp; reminders is missing</string>
+    <string name="background_status_alarms">Alarms &amp; reminders</string>
+    <string name="background_status_last_sync">Last successful sync</string>
+    <string name="background_status_never">Never</string>
+    <string name="background_status_last_sync_failed">%1$s · last error %2$s: %3$s</string>
+    <string name="background_prompt_battery_title">Get notified reliably</string>
+    <string name="background_prompt_battery_message">Android is currently allowed to put this app to sleep to save battery. New mail may then show up late or not at all. Allow the app to run in the background?</string>
+    <string name="background_prompt_battery_allow">Allow</string>
+    <string name="background_prompt_later">Later</string>
+    <string name="background_prompt_never">Don\'t ask again</string>
+    <string name="background_prompt_vendor_title">One more step on this device</string>
+    <string name="background_prompt_vendor_message">Your phone stops apps in the background on its own. Open \"App launch\", set this app to \"Manage manually\" and turn on all three switches.</string>
+    <string name="background_prompt_vendor_open">Open App launch</string>
+    <string name="background_prompt_vendor_done">Already done</string>
 </resources>

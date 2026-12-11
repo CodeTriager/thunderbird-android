@@ -519,6 +519,7 @@
     <string name="show_unified_inbox_title">Gemeinsamen Posteingang anzeigen</string>
     <string name="show_starred_count_title">Anzahl der wichtigen Nachrichten anzeigen</string>
     <string name="integrated_inbox_title">Gemeinsamer Posteingang</string>
+    <string name="account_filter_all">Alle</string>
     <string name="account_settings_no_folder_selected">Keine</string>
     <string name="account_settings_automatic_special_folder">Automatisch (%s)</string>
     <string name="font_size_settings_title">Schriftgröße</string>
@@ -965,4 +966,38 @@
     <string name="account_settings_sync_and_notifications">Synchronisation und Benachrichtigungen</string>
     <string name="account_settings_folder_visibility">Ordnersichtbarkeit</string>
     <string name="account_settings_fetching_and_data_limits">Abruf- und Datenlimits</string>
+
+    <!-- Fork: notification reliability -->
+    <string name="background_status_title">Benachrichtigungen &amp; Hintergrund</string>
+    <string name="background_status_notifications">Benachrichtigungen</string>
+    <string name="background_status_allowed">Erlaubt</string>
+    <string name="background_status_blocked">Nicht erlaubt</string>
+    <string name="background_status_action_open_settings">Einstellungen öffnen</string>
+    <string name="background_status_battery">Akku-Optimierung</string>
+    <string name="background_status_battery_exempt">Keine Einschränkung</string>
+    <string name="background_status_battery_optimized">Eingeschränkt – Android kann den Abruf verzögern oder auslassen</string>
+    <string name="background_status_vendor">App-Start (Honor/Huawei)</string>
+    <string name="background_status_vendor_value">Kann nicht automatisch geprüft werden. Stelle diese App auf „Manuell verwalten“ und schalte alle drei Schalter ein.</string>
+    <string name="background_status_background_sync">Hintergrund-Abruf in dieser App</string>
+    <string name="background_status_background_sync_off">Deaktiviert unter Allgemeine Einstellungen → Netzwerk</string>
+    <string name="background_status_push">Push</string>
+    <string name="background_status_push_off">Aus – E-Mails werden nur in Abständen abgerufen. Push in den Kontoeinstellungen unter „E-Mails abrufen“ einschalten.</string>
+    <string name="background_status_push_listening">Aktiv, wartet auf neue E-Mails</string>
+    <string name="background_status_push_initializing">Wird gestartet…</string>
+    <string name="background_status_push_wait_network">Wartet auf Netzwerk</string>
+    <string name="background_status_push_wait_sync">Pausiert – Hintergrund-Synchronisation ist im System deaktiviert</string>
+    <string name="background_status_push_alarm_missing">Pausiert – Berechtigung für Wecker &amp; Erinnerungen fehlt</string>
+    <string name="background_status_alarms">Wecker &amp; Erinnerungen</string>
+    <string name="background_status_last_sync">Letzter erfolgreicher Abruf</string>
+    <string name="background_status_never">Noch nie</string>
+    <string name="background_status_last_sync_failed">%1$s · letzter Fehler %2$s: %3$s</string>
+    <string name="background_prompt_battery_title">Zuverlässig benachrichtigt werden</string>
+    <string name="background_prompt_battery_message">Android darf diese App gerade zum Akkusparen schlafen legen. Neue E-Mails kommen dann verspätet oder gar nicht an. Soll die App im Hintergrund laufen dürfen?</string>
+    <string name="background_prompt_battery_allow">Erlauben</string>
+    <string name="background_prompt_later">Später</string>
+    <string name="background_prompt_never">Nicht mehr fragen</string>
+    <string name="background_prompt_vendor_title">Noch ein Schritt auf diesem Gerät</string>
+    <string name="background_prompt_vendor_message">Dein Handy beendet Apps im Hintergrund selbstständig. Öffne „App-Start“, stelle diese App auf „Manuell verwalten“ und schalte alle drei Schalter ein.</string>
+    <string name="background_prompt_vendor_open">App-Start öffnen</string>
+    <string name="background_prompt_vendor_done">Schon erledigt</string>
 </resources>

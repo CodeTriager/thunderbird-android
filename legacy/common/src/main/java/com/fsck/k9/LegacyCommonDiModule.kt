@@ -23,6 +23,7 @@ val legacyCommonDiModule = module {
         DefaultMessagingListenerProvider(
             listeners = listOf(
                 get<UnreadWidgetUpdateListener>(),
+                get<com.fsck.k9.backgroundstatus.BackgroundSyncStatusListener>(),
             ),
         )
     }

@@ -25,6 +25,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" android:maxSdkVersion="33" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -162,6 +163,11 @@
         <activity
             android:name="com.fsck.k9.ui.settings.general.GeneralSettingsActivity"
             android:label="@string/general_settings_title"
+            />
+
+        <activity
+            android:name="com.fsck.k9.ui.backgroundstatus.BackgroundStatusActivity"
+            android:label="@string/background_status_title"
             />
 
         <activity

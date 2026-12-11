@@ -17,6 +17,9 @@ internal class PushServiceManager(
 ) {
     private var isServiceStarted = AtomicBoolean(false)
 
+    val isRunning: Boolean
+        get() = isServiceStarted.get()
+
     fun start() {
         logger.verbose(tag = TAG) { "PushServiceManager.start()" }
         if (isServiceStarted.compareAndSet(false, true)) {

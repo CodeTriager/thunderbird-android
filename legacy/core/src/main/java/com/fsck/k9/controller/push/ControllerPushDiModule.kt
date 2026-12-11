@@ -33,4 +33,12 @@ internal val controllerPushDiModule = module {
     }
 
     single<AlarmPermissionManager> { AlarmPermissionManager(context = get(), alarmManager = get(), logger = get()) }
+
+    single<PushStatusProvider> {
+        DefaultPushStatusProvider(
+            pushServiceManager = get(),
+            pushNotificationManager = get(),
+            alarmPermissionManager = get(),
+        )
+    }
 }

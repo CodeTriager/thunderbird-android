@@ -32,19 +32,23 @@ import app.k9mail.core.ui.compose.common.window.FoldableStateObserver
 import app.k9mail.core.ui.legacy.designsystem.atom.icon.Icons
 import app.k9mail.feature.launcher.FeatureLauncherActivity
 import app.k9mail.feature.launcher.FeatureLauncherTarget
+import app.k9mail.legacy.message.controller.MessageCountsProvider
 import app.k9mail.legacy.message.controller.MessageReference
 import com.fsck.k9.CoreResourceProvider
 import com.fsck.k9.K9.fontSizes
 import com.fsck.k9.activity.compose.MessageActions
+import com.fsck.k9.backgroundstatus.BackgroundSyncStatusStore
 import com.fsck.k9.controller.MessagingController
 import com.fsck.k9.search.isUnified
 import com.fsck.k9.search.unifiedFolderRole
 import com.fsck.k9.ui.BuildConfig
 import com.fsck.k9.ui.R
+import com.fsck.k9.ui.backgroundstatus.BackgroundRestrictionsPrompt
 import com.fsck.k9.ui.base.BaseActivity
 import com.fsck.k9.ui.messagelist.DefaultFolderProvider
 import com.fsck.k9.ui.messagelist.MessageListFragmentBridgeContract
 import com.fsck.k9.ui.messagelist.MessageListFragmentBridgeContract.MessageListFragmentListener
+import com.fsck.k9.ui.messagelist.accountfilter.AccountFilterBar
 import com.fsck.k9.ui.messageview.MessageViewContainerFragment
 import com.fsck.k9.ui.messageview.MessageViewContainerFragment.MessageViewContainerListener
 import com.fsck.k9.ui.messageview.MessageViewFragment.MessageViewFragmentListener
@@ -52,6 +56,7 @@ import com.fsck.k9.ui.messageview.PlaceholderFragment
 import com.fsck.k9.ui.settings.SettingsActivity
 import com.fsck.k9.view.ViewSwitcher
 import com.fsck.k9.view.ViewSwitcher.OnSwitchCompleteListener
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.textview.MaterialTextView
 import kotlinx.coroutines.launch
 import net.thunderbird.components.core.logging.Logger
@@ -120,6 +125,8 @@ open class MessageHomeActivity :
     private val defaultFolderProvider: DefaultFolderProvider by inject()
     private val generalSettingsManager: GeneralSettingsManager by inject()
     private val messagingController: MessagingController by inject()
+    private val messageCountsProvider: MessageCountsProvider by inject()
+    private val backgroundSyncStatusStore: BackgroundSyncStatusStore by inject()
     private val contactRepository: ContactRepository by inject()
     private val coreResourceProvider: CoreResourceProvider by inject()
     private val fundingManager: FundingManager by inject()
@@ -143,6 +150,7 @@ open class MessageHomeActivity :
     private var account: LegacyAccount? = null
     private var search: LocalMessageSearch? = null
     private var singleFolderMode = false
+    private var accountFilterBar: AccountFilterBar? = null
 
     private var messageListActivityConfig: MessageListActivityConfig? = null
 
@@ -192,6 +200,7 @@ open class MessageHomeActivity :
 
         initializeActionBar()
         initializeDrawer()
+        initializeAccountFilterBar()
 
         if (!decodeExtras(intent)) {
             return
@@ -655,6 +664,10 @@ open class MessageHomeActivity :
 
         if (displayMode != DisplayMode.MESSAGE_VIEW) {
             onMessageListDisplayed()
+        }
+
+        if (accountManager.findAll().isNotEmpty()) {
+            BackgroundRestrictionsPrompt(backgroundSyncStatusStore).maybeShow(this)
         }
     }
 
@@ -1187,6 +1200,8 @@ open class MessageHomeActivity :
         if (displayMode == DisplayMode.SPLIT_VIEW) {
             showMessageViewPlaceHolder()
         }
+
+        updateAccountFilterBar()
     }
 
     private fun addMessageListFragment(fragment: MessageListFragmentBridgeContract) {
@@ -1378,6 +1393,7 @@ open class MessageHomeActivity :
         setDrawerLockState()
 
         showDefaultTitleView()
+        updateAccountFilterBar()
 
         onMessageListDisplayed()
     }
@@ -1408,6 +1424,7 @@ open class MessageHomeActivity :
             lockDrawer()
         }
 
+        accountFilterBar?.setSelection(AccountFilterBar.Selection.Hidden)
         showMessageTitleView()
     }
 
@@ -1458,6 +1475,71 @@ open class MessageHomeActivity :
         singleFolderMode = !search.searchAllAccounts() && folderIds.size == 1
 
         configureDrawer()
+        updateAccountFilterBar()
+    }
+
+    private fun initializeAccountFilterBar() {
+        val container = findViewById<View>(R.id.account_filter_bar) ?: return
+        val chipGroup = findViewById<ChipGroup>(R.id.account_filter_chip_group) ?: return
+
+        accountFilterBar = AccountFilterBar(
+            container = container,
+            chipGroup = chipGroup,
+            lifecycleOwner = this,
+            accountManager = accountManager,
+            messageCountsProvider = messageCountsProvider,
+            allLabel = getString(R.string.account_filter_all),
+            onAllSelected = { openUnifiedInboxFromFilter() },
+            onAccountSelected = { account -> openAccountInboxFromFilter(account) },
+        ).also { it.start() }
+    }
+
+    /**
+     * Shows the account filter bar only while an inbox (unified or of a single account) is displayed in the
+     * message list, and marks the matching chip as selected.
+     */
+    private fun updateAccountFilterBar() {
+        val bar = accountFilterBar ?: return
+        val currentSearch = search
+
+        val selection = when {
+            currentSearch == null -> AccountFilterBar.Selection.Hidden
+            displayMode == DisplayMode.MESSAGE_VIEW -> AccountFilterBar.Selection.Hidden
+            isAdditionalMessageListDisplayed -> AccountFilterBar.Selection.Hidden
+            currentSearch.isUnified && currentSearch.unifiedFolderRole == FolderRole.INBOX -> {
+                AccountFilterBar.Selection.All
+            }
+            singleFolderMode -> {
+                val currentAccount = account
+                val folderId = currentSearch.getFolderIdAtIndexOrNull(0)
+                if (currentAccount != null && folderId != null && folderId == currentAccount.inboxFolderId) {
+                    AccountFilterBar.Selection.Account(currentAccount.id)
+                } else {
+                    AccountFilterBar.Selection.Hidden
+                }
+            }
+            else -> AccountFilterBar.Selection.Hidden
+        }
+
+        bar.setSelection(selection)
+    }
+
+    private fun openUnifiedInboxFromFilter() {
+        collapseSearchView()
+        messageListFragment?.finishActionMode()
+        openUnifiedFolder(FolderRole.INBOX)
+    }
+
+    private fun openAccountInboxFromFilter(account: LegacyAccount) {
+        collapseSearchView()
+        messageListFragment?.finishActionMode()
+
+        val inboxFolderId = account.inboxFolderId
+        if (inboxFolderId == null) {
+            openRealAccount(account.id)
+        } else {
+            openFolderImmediately(account.id, inboxFolderId)
+        }
     }
 
     private fun LocalMessageSearch.firstAccount(): LegacyAccount? {

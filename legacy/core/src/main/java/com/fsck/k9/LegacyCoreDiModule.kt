@@ -31,6 +31,8 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 val legacyCoreDiModule = module {
+    single { com.fsck.k9.backgroundstatus.BackgroundSyncStatusStore(context = get()) }
+    single { com.fsck.k9.backgroundstatus.BackgroundSyncStatusListener(store = get()) }
     includes(
         coreAndroidCommonDiModule,
         coreAndroidNetworkDiModule,

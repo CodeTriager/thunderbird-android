@@ -48,6 +48,8 @@
                 android:layout_height="wrap_content"
                 />
 
+            <include layout="@layout/account_filter_bar" />
+
         </com.google.android.material.appbar.AppBarLayout>
 
         <FrameLayout
