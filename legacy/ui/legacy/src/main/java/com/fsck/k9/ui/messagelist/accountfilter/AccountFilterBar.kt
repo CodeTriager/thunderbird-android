@@ -1,14 +1,6 @@
 package com.fsck.k9.ui.messagelist.accountfilter
 
-import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.text.SpannableStringBuilder
-import android.text.style.StyleSpan
 import android.view.View
-import androidx.core.graphics.ColorUtils
-import androidx.core.text.inSpans
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -56,6 +48,7 @@ internal class AccountFilterBar(
     private data class AccountEntry(val account: LegacyAccount, val unread: Int)
     private data class BarData(val unifiedUnread: Int, val accounts: List<AccountEntry>)
 
+    private val chipFactory = AccountChipFactory(chipGroup.context)
     private var selection: Selection = Selection.Hidden
     private var data: BarData? = null
 
@@ -157,41 +150,7 @@ internal class AccountFilterBar(
         onClick: () -> Unit,
         onLongClick: (() -> Unit)? = null,
     ): Chip {
-        val context = chipGroup.context
-        val surfaceColor = MaterialColors.getColor(chipGroup, com.google.android.material.R.attr.colorSurface)
-        val onSurfaceColor = MaterialColors.getColor(chipGroup, com.google.android.material.R.attr.colorOnSurface)
-        val outlineColor = MaterialColors.getColor(chipGroup, com.google.android.material.R.attr.colorOutline)
-        val onAccentColor = if (ColorUtils.calculateLuminance(accentColor) > LIGHT_COLOR_LUMINANCE) {
-            Color.BLACK
-        } else {
-            Color.WHITE
-        }
-
-        return Chip(context).apply {
-            text = buildLabel(label, unread)
-            isCheckable = false
-            isClickable = true
-            contentDescription = if (unread > 0) "$label, $unread" else label
-
-            chipBackgroundColor = ColorStateList.valueOf(if (isSelected) accentColor else surfaceColor)
-            setTextColor(if (isSelected) onAccentColor else onSurfaceColor)
-            chipStrokeWidth = resources.displayMetrics.density
-            chipStrokeColor = ColorStateList.valueOf(if (isSelected) accentColor else outlineColor)
-
-            if (showDot) {
-                chipIcon = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (isSelected) onAccentColor else accentColor)
-                    val size = (DOT_SIZE_DP * resources.displayMetrics.density).toInt()
-                    setSize(size, size)
-                }
-                chipIconSize = DOT_SIZE_DP * resources.displayMetrics.density
-                isChipIconVisible = true
-                iconStartPadding = ICON_PADDING_DP * resources.displayMetrics.density
-            } else {
-                isChipIconVisible = false
-            }
-
+        return chipFactory.create(label, unread, accentColor, showDot, isSelected).apply {
             setOnClickListener {
                 if (!isSelected) onClick()
             }
@@ -204,20 +163,7 @@ internal class AccountFilterBar(
         }
     }
 
-    private fun buildLabel(label: String, unread: Int): CharSequence {
-        if (unread <= 0) return label
-        return SpannableStringBuilder(label).append("  ").inSpans(StyleSpan(Typeface.BOLD)) {
-            append(unread.toString())
-        }
-    }
-
     private fun LegacyAccount.displayLabel(): String {
         return profile.name.takeIf { it.isNotBlank() } ?: name?.takeIf { it.isNotBlank() } ?: email
-    }
-
-    private companion object {
-        const val DOT_SIZE_DP = 8f
-        const val ICON_PADDING_DP = 8f
-        const val LIGHT_COLOR_LUMINANCE = 0.5
     }
 }

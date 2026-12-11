@@ -10,4 +10,6 @@
     <string name="navigation_drawer_dropdown_unified_account_title">Gemeinsames Konto</string>
     <string name="navigation_drawer_dropdown_action_sync_account">Konto synchronisieren</string>
     <string name="navigation_drawer_dropdown_accounts_header">Konten</string>
+    <string name="navigation_drawer_dropdown_all_inboxes">Alle Posteingänge</string>
+    <string name="navigation_drawer_dropdown_action_sync_short">Abrufen</string>
 </resources>

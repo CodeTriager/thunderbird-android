@@ -151,7 +151,7 @@ private fun NavigationDrawerLabel(
 }
 
 @Composable
-private fun mapFolderName(
+internal fun mapFolderName(
     displayFolder: DisplayFolder,
     folderNameFormatter: FolderNameFormatter,
     parentPrefix: String? = "",
