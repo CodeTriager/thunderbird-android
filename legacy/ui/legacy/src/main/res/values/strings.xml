@@ -736,6 +736,7 @@
 
     <string name="integrated_inbox_title">Unified Inbox</string>
     <string name="account_filter_all">All</string>
+    <string name="account_filter_rename_hint">Change the name under \"Account name\"</string>
     <!-- Detail of the Unified Inbox, e.g. when choosing what a widget shows. -->
     <string name="unified_inbox_detail">Messages in the inbox of every account</string>
     <string name="unified_outbox_title">Unified Outbox</string>

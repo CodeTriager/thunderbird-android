@@ -45,6 +45,7 @@ internal class AccountFilterBar(
     private val allLabel: String,
     private val onAllSelected: () -> Unit,
     private val onAccountSelected: (LegacyAccount) -> Unit,
+    private val onAccountLongPress: (LegacyAccount) -> Unit,
 ) {
     sealed interface Selection {
         data object Hidden : Selection
@@ -140,6 +141,7 @@ internal class AccountFilterBar(
                     showDot = true,
                     isSelected = currentSelection == Selection.Account(account.id),
                     onClick = { onAccountSelected(account) },
+                    onLongClick = { onAccountLongPress(account) },
                 ),
             )
         }
@@ -153,6 +155,7 @@ internal class AccountFilterBar(
         showDot: Boolean,
         isSelected: Boolean,
         onClick: () -> Unit,
+        onLongClick: (() -> Unit)? = null,
     ): Chip {
         val context = chipGroup.context
         val surfaceColor = MaterialColors.getColor(chipGroup, com.google.android.material.R.attr.colorSurface)
@@ -191,6 +194,12 @@ internal class AccountFilterBar(
 
             setOnClickListener {
                 if (!isSelected) onClick()
+            }
+            if (onLongClick != null) {
+                setOnLongClickListener {
+                    onLongClick()
+                    true
+                }
             }
         }
     }

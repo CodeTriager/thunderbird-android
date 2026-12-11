@@ -1,0 +1,78 @@
+---
+# Builds an installable debug APK of this fork and attaches it to the workflow run.
+#
+# The APK is signed with the key stored in the repository secret DEBUG_KEYSTORE_BASE64
+# (a base64-encoded Android debug keystore, password "android", alias "androiddebugkey"),
+# so every build can be installed as an update over the previous one.
+name: Fork - Debug APK
+
+on:
+  push:
+    branches:
+      - feature/account-filter-bar
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-debug-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Install signing key
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::Secret DEBUG_KEYSTORE_BASE64 is missing. Without it the APK cannot be installed as an update."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
+
+      - name: Setup Gradle environment
+        id: setup-gradle
+        uses: ./.github/actions/setup-gradle
+
+      - name: Build APK
+        run: ./gradlew :app-thunderbird:assembleFossDebug
+
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp app-thunderbird/build/outputs/apk/foss/debug/app-thunderbird-foss-debug.apk \
+             "out/Thunderbird-Fork-debug-${GITHUB_RUN_NUMBER}.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Thunderbird-Fork-debug-${{ github.run_number }}
+          path: out/*.apk
+          retention-days: 30
+
+      - name: Prepare Gradle cache
+        if: ${{ steps.setup-gradle.outputs.cache-primary-key != '' }}
+        run: |
+          ./gradlew --stop || true
+          find ~/.gradle/caches -name '*.lock' -type f -delete || true
+
+      - name: Save Gradle cache
+        if: ${{ steps.setup-gradle.outputs.cache-primary-key != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.setup-gradle.outputs.cache-primary-key }}

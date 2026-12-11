@@ -1491,6 +1491,7 @@ open class MessageHomeActivity :
             allLabel = getString(R.string.account_filter_all),
             onAllSelected = { openUnifiedInboxFromFilter() },
             onAccountSelected = { account -> openAccountInboxFromFilter(account) },
+            onAccountLongPress = { account -> openAccountGeneralSettings(account) },
         ).also { it.start() }
     }
 
@@ -1528,6 +1529,18 @@ open class MessageHomeActivity :
         collapseSearchView()
         messageListFragment?.finishActionMode()
         openUnifiedFolder(FolderRole.INBOX)
+    }
+
+    /**
+     * Long-pressing an account chip opens the account's general settings, where its display name (shown on the chip
+     * and in the navigation drawer instead of the email address) can be changed.
+     */
+    private fun openAccountGeneralSettings(account: LegacyAccount) {
+        Toast.makeText(this, R.string.account_filter_rename_hint, Toast.LENGTH_SHORT).show()
+        FeatureLauncherActivity.launch(
+            context = this,
+            target = FeatureLauncherTarget.AccountSettings(account.id),
+        )
     }
 
     private fun openAccountInboxFromFilter(account: LegacyAccount) {
