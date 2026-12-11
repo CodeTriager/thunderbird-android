@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -319,7 +320,7 @@ private fun FolderRow(
             if (unreadCount > 0) {
                 TextLabelMedium(
                     text = unreadCount.toString(),
-                    color = BoltTheme.colors.onSurfaceVariant,
+                    color = if (isSelected) BoltTheme.colors.onSecondaryContainer else BoltTheme.colors.onSurfaceVariant,
                 )
             }
             if (hasChildren) {
@@ -372,6 +373,8 @@ private fun CountBadge(count: Int, color: Color) {
     }
 }
 
+private val BottomButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
 @Composable
 private fun BottomActions(
     isLoading: Boolean,
@@ -388,6 +391,7 @@ private fun BottomActions(
             text = stringResource(R.string.navigation_drawer_dropdown_action_settings),
             onClick = onSettingsClick,
             icon = Icons.Outlined.Settings,
+            contentPadding = BottomButtonPadding,
             modifier = Modifier.weight(1f),
         )
         ButtonOutlined(
@@ -395,6 +399,7 @@ private fun BottomActions(
             onClick = onSyncClick,
             enabled = !isLoading,
             icon = Icons.Outlined.Sync,
+            contentPadding = BottomButtonPadding,
             modifier = Modifier.weight(1f),
         )
     }
