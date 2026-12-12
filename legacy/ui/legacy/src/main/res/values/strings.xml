@@ -1448,4 +1448,48 @@ You can keep this message and use it as a backup for your secret key. If you wan
     <string name="attachment_edit_template_replace_message">A template with this name already exists. If you replace it, the fields of this document apply from now on.</string>
     <string name="attachment_edit_template_replace">Replace</string>
     <string name="attachment_edit_template_other_name">Other name</string>
+    <string name="workflow_task_assigned">assigned by you</string>
+    <string name="workflow_open_mail">Open email</string>
+    <plurals name="workflow_suggestions_title">
+        <item quantity="one">%1$d suggestion</item>
+        <item quantity="other">%1$d suggestions</item>
+    </plurals>
+    <plurals name="workflow_open_count">
+        <item quantity="one">%1$d open</item>
+        <item quantity="other">%1$d open</item>
+    </plurals>
+    <string name="workflow_more_mails">and %1$d more under \"Tasks\"</string>
+    <plurals name="workflow_suggestion_sender">
+        <item quantity="one">\"%1$s\": you assigned one email from %3$s by hand. Add the sender so such emails are recognized automatically?</item>
+        <item quantity="other">\"%1$s\": you assigned %2$d emails from %3$s by hand. Add the sender so such emails are recognized automatically?</item>
+    </plurals>
+    <plurals name="workflow_suggestion_subject">
+        <item quantity="one">\"%1$s\": add the subject word \"%2$s\"? It was in the email you assigned by hand.</item>
+        <item quantity="other">\"%1$s\": add the subject word \"%2$s\"? It was in %3$d emails you assigned by hand.</item>
+    </plurals>
+    <string name="workflow_suggestion_similar">Does this belong to \"%1$s\"? \"%2$s\" from %3$s (%4$s). The sender already appeared in emails you processed with this workflow.</string>
+    <string name="workflow_suggestion_text">\"%1$s\": \"%2$s\" has no text yet. Store it once and you no longer need to type it.</string>
+    <string name="workflow_suggestion_recipient">\"%1$s\": \"%2$s\" has no recipient.</string>
+    <string name="workflow_suggestion_trigger">\"%1$s\" does not recognize any emails yet. Set a sender or subject, or assign emails by hand and you get suggestions for both.</string>
+    <string name="workflow_suggestion_template">\"%1$s\": you place the fields in the documents by hand. Remember a document as a template once and signature, date and text are placed automatically.</string>
+    <plurals name="workflow_suggestion_overlap">
+        <item quantity="one">\"%1$s\" and \"%2$s\" both match the same email. Narrow one of them down.</item>
+        <item quantity="other">\"%1$s\" and \"%2$s\" both match the same %3$d emails. Narrow one of them down.</item>
+    </plurals>
+    <string name="workflow_suggestion_ignore">Ignore</string>
+    <string name="workflow_suggestion_apply">Apply</string>
+    <string name="workflow_suggestion_assign">Assign</string>
+    <string name="workflow_suggestion_edit">Edit</string>
+    <string name="workflow_bottom_mails">Emails</string>
+    <string name="workflow_bottom_workflows">Workflows</string>
+    <string name="workflow_choose_button">Process with workflow…</string>
+    <string name="workflow_choose_other_button">Process with another workflow…</string>
+    <string name="workflow_choose_title">Process with which workflow?</string>
+    <string name="workflow_choose_recognized">%1$s (recognized)</string>
+    <string name="workflow_choose_new">+ New workflow from this email</string>
+    <string name="workflow_learn_title">Should \"%1$s\" recognize such emails by itself?</string>
+    <string name="workflow_learn_sender">Add sender \"%1$s\"</string>
+    <string name="workflow_learn_subject">Add subject word \"%1$s\"</string>
+    <string name="workflow_learn_apply">Apply</string>
+    <string name="workflow_learn_skip">Just this email</string>
 </resources>

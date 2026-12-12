@@ -1232,4 +1232,48 @@
     <string name="attachment_edit_template_replace_message">Es gibt schon eine Vorlage mit diesem Namen. Wenn du sie ersetzt, gelten ab jetzt die Felder dieses Dokuments.</string>
     <string name="attachment_edit_template_replace">Ersetzen</string>
     <string name="attachment_edit_template_other_name">Anderer Name</string>
+    <string name="workflow_task_assigned">von dir zugeordnet</string>
+    <string name="workflow_open_mail">Zur Mail</string>
+    <plurals name="workflow_suggestions_title">
+        <item quantity="one">%1$d Vorschlag</item>
+        <item quantity="other">%1$d Vorschläge</item>
+    </plurals>
+    <plurals name="workflow_open_count">
+        <item quantity="one">%1$d offen</item>
+        <item quantity="other">%1$d offen</item>
+    </plurals>
+    <string name="workflow_more_mails">und %1$d weitere unter „Aufgaben“</string>
+    <plurals name="workflow_suggestion_sender">
+        <item quantity="one">„%1$s“: Eine Mail von %3$s hast du von Hand zugeordnet. Absender aufnehmen, damit solche Mails automatisch erkannt werden?</item>
+        <item quantity="other">„%1$s“: %2$d Mails von %3$s hast du von Hand zugeordnet. Absender aufnehmen, damit solche Mails automatisch erkannt werden?</item>
+    </plurals>
+    <plurals name="workflow_suggestion_subject">
+        <item quantity="one">„%1$s“: Betreff-Wort „%2$s“ aufnehmen? Es stand in der Mail, die du von Hand zugeordnet hast.</item>
+        <item quantity="other">„%1$s“: Betreff-Wort „%2$s“ aufnehmen? Es stand in %3$d Mails, die du von Hand zugeordnet hast.</item>
+    </plurals>
+    <string name="workflow_suggestion_similar">Gehört das zu „%1$s“? „%2$s“ von %3$s (%4$s). Der Absender kam schon in Mails vor, die du mit diesem Workflow bearbeitet hast.</string>
+    <string name="workflow_suggestion_text">„%1$s“: „%2$s“ hat noch keinen Text. Hinterlege ihn einmal, dann musst du ihn nicht jedes Mal tippen.</string>
+    <string name="workflow_suggestion_recipient">„%1$s“: Bei „%2$s“ fehlt der Empfänger.</string>
+    <string name="workflow_suggestion_trigger">„%1$s“ erkennt noch keine Mails. Lege Absender oder Betreff fest oder ordne Mails von Hand zu, dann schlage ich beides vor.</string>
+    <string name="workflow_suggestion_template">„%1$s“: Du setzt die Felder in den Dokumenten bisher von Hand. Merke ein Dokument einmal als Vorlage, dann werden Unterschrift, Datum und Text automatisch gesetzt.</string>
+    <plurals name="workflow_suggestion_overlap">
+        <item quantity="one">„%1$s“ und „%2$s“ passen beide auf dieselbe Mail. Grenze einen davon genauer ein.</item>
+        <item quantity="other">„%1$s“ und „%2$s“ passen beide auf dieselben %3$d Mails. Grenze einen davon genauer ein.</item>
+    </plurals>
+    <string name="workflow_suggestion_ignore">Ignorieren</string>
+    <string name="workflow_suggestion_apply">Übernehmen</string>
+    <string name="workflow_suggestion_assign">Zuordnen</string>
+    <string name="workflow_suggestion_edit">Bearbeiten</string>
+    <string name="workflow_bottom_mails">Mails</string>
+    <string name="workflow_bottom_workflows">Workflows</string>
+    <string name="workflow_choose_button">Mit Workflow bearbeiten …</string>
+    <string name="workflow_choose_other_button">Mit anderem Workflow bearbeiten …</string>
+    <string name="workflow_choose_title">Mit welchem Workflow bearbeiten?</string>
+    <string name="workflow_choose_recognized">%1$s (erkannt)</string>
+    <string name="workflow_choose_new">+ Neuer Workflow aus dieser Mail</string>
+    <string name="workflow_learn_title">„%1$s“ soll solche Mails künftig selbst erkennen?</string>
+    <string name="workflow_learn_sender">Absender „%1$s“ aufnehmen</string>
+    <string name="workflow_learn_subject">Betreff-Wort „%1$s“ aufnehmen</string>
+    <string name="workflow_learn_apply">Übernehmen</string>
+    <string name="workflow_learn_skip">Nur diese Mail</string>
 </resources>

@@ -559,6 +559,21 @@ class MessageContainerView(context: Context, attrs: AttributeSet?) :
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
+                            val hasWorkflows = remember(messageViewInfo) { attachmentCallback?.hasWorkflows() == true }
+                            if (hasWorkflows) {
+                                ButtonOutlined(
+                                    text = context.getString(
+                                        if (workflows.isEmpty()) {
+                                            R.string.workflow_choose_button
+                                        } else {
+                                            R.string.workflow_choose_other_button
+                                        },
+                                    ),
+                                    icon = EditIcons.Workflow,
+                                    onClick = { attachmentCallback?.onChooseWorkflow(shown) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                             if (editable.isNotEmpty()) {
                                 ButtonOutlined(
                                     text = stringResource(R.string.attachment_edit_menu_button),

@@ -4,7 +4,11 @@ import com.fsck.k9.ui.attachmentedit.AttachmentEditActivity
 import com.fsck.k9.ui.attachmentedit.EditableAttachment
 import com.fsck.k9.ui.workflow.MailFacts
 import com.fsck.k9.ui.workflow.Workflow
+import com.fsck.k9.ui.workflow.WorkflowActivity
+import com.fsck.k9.ui.workflow.WorkflowAdvisor
+import com.fsck.k9.ui.workflow.WorkflowAssignment
 import com.fsck.k9.ui.workflow.WorkflowAutoStart
+import com.fsck.k9.ui.workflow.WorkflowSuggestion
 import com.fsck.k9.ui.workflow.WorkflowLauncher
 import com.fsck.k9.ui.workflow.WorkflowMatcher
 import com.fsck.k9.ui.workflow.WorkflowOutput
@@ -1281,6 +1285,88 @@ class MessageViewFragment :
     override fun workflowsFor(messageViewInfo: MessageViewInfo): List<Workflow> {
         return runCatching { WorkflowMatcher.matching(workflowStore.all(), mailFactsOf(messageViewInfo)) }
             .getOrDefault(emptyList())
+    }
+
+    override fun hasWorkflows(): Boolean = runCatching { workflowStore.all().isNotEmpty() }.getOrDefault(false)
+
+    /** Lets the user process this email with any workflow, and offers to teach the workflow to recognize it. */
+    override fun onChooseWorkflow(attachments: List<AttachmentViewInfo>) {
+        val context = context ?: return
+        val messageViewInfo = mMessageViewInfo ?: return
+        val facts = mailFactsOf(messageViewInfo)
+        val workflows = workflowStore.all()
+        val labels = workflows.map { workflow ->
+            if (WorkflowMatcher.matches(workflow, facts)) {
+                getString(R.string.workflow_choose_recognized, workflow.name)
+            } else {
+                workflow.name
+            }
+        } + getString(R.string.workflow_choose_new)
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.workflow_choose_title)
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == workflows.size) {
+                    val word = WorkflowAdvisor.bestSubjectWord(listOf(facts.subject))?.first
+                    startActivity(
+                        WorkflowActivity.createNewWorkflowIntent(
+                            context = context,
+                            name = word ?: facts.subject,
+                            sender = facts.senderEmail,
+                            subjectWord = word,
+                        ),
+                    )
+                } else {
+                    assignWorkflow(workflows[which], facts, attachments)
+                }
+            }
+            .setNegativeButton(R.string.attachment_edit_discard_cancel, null)
+            .show()
+    }
+
+    private fun assignWorkflow(workflow: Workflow, facts: MailFacts, attachments: List<AttachmentViewInfo>) {
+        val context = context ?: return
+        val assignment = WorkflowAssignment(
+            messageReference = messageReference.toIdentityString(),
+            workflowId = workflow.id,
+            senderName = facts.senderName,
+            senderEmail = facts.senderEmail,
+            subject = facts.subject,
+            assignedAt = System.currentTimeMillis(),
+        )
+        workflowStore.assign(assignment)
+
+        // Suggest how the workflow could recognize such an email by itself next time.
+        val suggestions = WorkflowAdvisor.triggerSuggestions(workflow, listOf(assignment))
+            .filter { it.key !in workflowStore.dismissedSuggestions() }
+        if (suggestions.isEmpty()) {
+            onStartWorkflow(workflow.id, attachments)
+            return
+        }
+        val checked = BooleanArray(suggestions.size) { true }
+        val items = suggestions.map { suggestion ->
+            when (suggestion) {
+                is WorkflowSuggestion.AddSender -> getString(R.string.workflow_learn_sender, suggestion.sender)
+                is WorkflowSuggestion.AddSubjectWord -> getString(R.string.workflow_learn_subject, suggestion.word)
+                else -> ""
+            }
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(getString(R.string.workflow_learn_title, workflow.name))
+            .setMultiChoiceItems(items.toTypedArray(), checked) { _, index, isChecked -> checked[index] = isChecked }
+            .setPositiveButton(R.string.workflow_learn_apply) { _, _ ->
+                var updated = workflow
+                suggestions.forEachIndexed { index, suggestion ->
+                    if (checked[index]) {
+                        updated = WorkflowAdvisor.apply(updated, suggestion)
+                    } else {
+                        workflowStore.dismissSuggestion(suggestion.key)
+                    }
+                }
+                workflowStore.save(updated)
+                onStartWorkflow(workflow.id, attachments)
+            }
+            .setNegativeButton(R.string.workflow_learn_skip) { _, _ -> onStartWorkflow(workflow.id, attachments) }
+            .show()
     }
 
     override fun onAttachmentsShown(attachments: List<AttachmentViewInfo>) {

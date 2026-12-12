@@ -8,6 +8,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 /**
@@ -124,7 +125,7 @@ object WorkflowMatcher {
     fun selects(workflow: Workflow, attachmentName: String): Boolean =
         workflow.attachmentKeywords.isEmpty() || workflow.attachmentKeywords.any { contains(attachmentName, it) }
 
-    private fun contains(text: String, part: String): Boolean {
+    internal fun contains(text: String, part: String): Boolean {
         val needle = part.trim()
         return needle.isNotEmpty() && normalize(text).contains(normalize(needle))
     }
@@ -146,17 +147,32 @@ data class WorkflowDone(
     val dismissed: Boolean = false,
 )
 
+/** An email the user chose to process with a workflow, whether or not the workflow recognized it. */
+@Serializable
+data class WorkflowAssignment(
+    val messageReference: String,
+    val workflowId: String,
+    val senderName: String,
+    val senderEmail: String,
+    val subject: String,
+    val assignedAt: Long,
+)
+
 /** Workflows and finished tasks live in private files of the app, on this device only. */
 class WorkflowStore(context: Context) {
     private val dir = File(context.applicationContext.filesDir, "workflows")
     private val workflowFile = File(dir, "workflows.json")
     private val doneFile = File(dir, "done.json")
+    private val assignmentFile = File(dir, "assignments.json")
+    private val dismissedFile = File(dir, "dismissed_suggestions.json")
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
     private val workflowSerializer = ListSerializer(Workflow.serializer())
     private val doneSerializer = ListSerializer(WorkflowDone.serializer())
+    private val assignmentSerializer = ListSerializer(WorkflowAssignment.serializer())
+    private val stringsSerializer = ListSerializer(String.serializer())
 
     @Synchronized
     fun all(): List<Workflow> = read(workflowFile) { json.decodeFromString(workflowSerializer, it) }
@@ -174,6 +190,29 @@ class WorkflowStore(context: Context) {
     fun delete(id: String) {
         write(workflowFile, json.encodeToString(workflowSerializer, all().filterNot { it.id == id }))
         write(doneFile, json.encodeToString(doneSerializer, done().filterNot { it.workflowId == id }))
+        write(assignmentFile, json.encodeToString(assignmentSerializer, assignments().filterNot { it.workflowId == id }))
+    }
+
+    @Synchronized
+    fun assignments(): List<WorkflowAssignment> =
+        read(assignmentFile) { json.decodeFromString(assignmentSerializer, it) }
+
+    /** Remembers that the user processes this email with the workflow (it then shows up as a task). */
+    @Synchronized
+    fun assign(assignment: WorkflowAssignment) {
+        val others = assignments().filterNot {
+            it.messageReference == assignment.messageReference && it.workflowId == assignment.workflowId
+        }
+        write(assignmentFile, json.encodeToString(assignmentSerializer, (others + assignment).takeLast(MAX_ASSIGNMENTS)))
+    }
+
+    @Synchronized
+    fun dismissedSuggestions(): Set<String> =
+        read(dismissedFile) { json.decodeFromString(stringsSerializer, it) }.toSet()
+
+    @Synchronized
+    fun dismissSuggestion(key: String) {
+        write(dismissedFile, json.encodeToString(stringsSerializer, (dismissedSuggestions() + key).toList()))
     }
 
     @Synchronized
@@ -248,5 +287,6 @@ class WorkflowStore(context: Context) {
 
     private companion object {
         const val KEEP_DONE_MILLIS = 365L * 24 * 60 * 60 * 1000
+        const val MAX_ASSIGNMENTS = 500
     }
 }

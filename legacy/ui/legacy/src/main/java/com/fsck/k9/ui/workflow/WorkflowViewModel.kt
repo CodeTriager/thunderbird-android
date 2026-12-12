@@ -35,6 +35,8 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
         internal set
     var templates by mutableStateOf<List<DocumentTemplate>>(emptyList())
         internal set
+    var suggestions by mutableStateOf<List<WorkflowSuggestion>>(emptyList())
+        internal set
 
     /** The workflow being edited, or null when the lists are shown. */
     var editing by mutableStateOf<Workflow?>(null)
@@ -51,11 +53,14 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
     private fun loadTasks() {
         isLoadingTasks = true
         viewModelScope.launch {
-            tasks = runCatching {
+            val hasTemplates = templates.isNotEmpty()
+            val overview = runCatching {
                 withContext(EditDispatchers.io) {
-                    WorkflowTaskFinder(accountManager, messageListRepository, workflowStore).find()
+                    WorkflowTaskFinder(accountManager, messageListRepository, workflowStore).scan(hasTemplates = hasTemplates)
                 }
-            }.getOrDefault(emptyList())
+            }.getOrDefault(WorkflowOverview(emptyList(), emptyList()))
+            tasks = overview.tasks
+            suggestions = overview.suggestions
             isLoadingTasks = false
         }
     }
@@ -77,9 +82,41 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
     }
     // endregion
 
+    // region Suggestions
+    fun suggestionsFor(workflowId: String): List<WorkflowSuggestion> = suggestions.filter { it.workflowId == workflowId }
+
+    /** Adds a suggested sender or subject word to the workflow. */
+    fun applySuggestion(suggestion: WorkflowSuggestion) {
+        val workflow = workflowStore.get(suggestion.workflowId) ?: return
+        workflowStore.save(WorkflowAdvisor.apply(workflow, suggestion))
+        refresh()
+    }
+
+    /** Processes a similar email with the workflow: it becomes a task. */
+    fun assignSimilar(suggestion: WorkflowSuggestion.SimilarMail) {
+        val mail = suggestion.mail
+        workflowStore.assign(
+            WorkflowAssignment(
+                messageReference = mail.messageReference,
+                workflowId = suggestion.workflowId,
+                senderName = mail.senderName,
+                senderEmail = mail.senderEmail,
+                subject = mail.subject,
+                assignedAt = System.currentTimeMillis(),
+            ),
+        )
+        loadTasks()
+    }
+
+    fun dismissSuggestion(suggestion: WorkflowSuggestion) {
+        workflowStore.dismissSuggestion(suggestion.key)
+        suggestions = suggestions - suggestion
+    }
+    // endregion
+
     // region Workflows
-    fun newWorkflow(name: String) {
-        editing = Workflow(name = name)
+    fun newWorkflow(name: String, senders: List<String> = emptyList(), subjectKeywords: List<String> = emptyList()) {
+        editing = Workflow(name = name, senders = senders, subjectKeywords = subjectKeywords)
         editingIsNew = true
     }
 

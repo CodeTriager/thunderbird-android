@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -214,6 +215,103 @@ internal class WorkflowTest : ComposeTest() {
         assertThat(finder.find(now = now).filter { it.isOpen }.map { it.subject }).containsExactly("Mitgliedsantrag Erika")
     }
 
+    @Test
+    fun advisor_learnsFromAssignedEmails() {
+        val workflow = application.copy(attachmentKeywords = emptyList())
+        fun assignment(email: String, subject: String, ref: String = email + subject) =
+            WorkflowAssignment(ref, workflow.id, "Lisa", email, subject, 0L)
+
+        // Recognized emails need no suggestion.
+        assertThat(WorkflowAdvisor.triggerSuggestions(workflow, listOf(assignment("jugend@brk-kv.de", "Aufnahmeantrag Paul"))))
+            .isEmpty()
+
+        // Another sender and subject: both are suggested.
+        val single = WorkflowAdvisor.triggerSuggestions(workflow, listOf(assignment("lisa@jrk-bayern.de", "Neuer Beitritt Paul")))
+        assertThat(single).containsExactly(
+            WorkflowSuggestion.AddSender(workflow.id, "lisa@jrk-bayern.de", 1),
+            WorkflowSuggestion.AddSubjectWord(workflow.id, "Beitritt", 1),
+        )
+
+        // Several addresses of one domain become "@domain"; the shared subject word wins.
+        val several = WorkflowAdvisor.triggerSuggestions(
+            workflow,
+            listOf(
+                assignment("lisa@jrk-bayern.de", "AW: Beitrittserklärung Paul"),
+                assignment("tom@jrk-bayern.de", "Beitrittserklärung Mia"),
+            ),
+        )
+        assertThat(several).containsExactly(
+            WorkflowSuggestion.AddSender(workflow.id, "@jrk-bayern.de", 2),
+            WorkflowSuggestion.AddSubjectWord(workflow.id, "Beitrittserklärung", 2),
+        )
+        // Free mail domains are never generalized.
+        val freeMail = WorkflowAdvisor.triggerSuggestions(
+            workflow,
+            listOf(assignment("a@gmx.de", "Aufnahmeantrag"), assignment("b@gmx.de", "Aufnahmeantrag")),
+        )
+        assertThat(freeMail.filterIsInstance<WorkflowSuggestion.AddSender>().map { it.sender })
+            .containsExactly("a@gmx.de", "b@gmx.de")
+
+        val applied = WorkflowAdvisor.apply(workflow, several.first())
+        assertThat(applied.senders).containsExactly("jugend@", "@brk-jugend.de", "@jrk-bayern.de")
+        assertThat(WorkflowMatcher.matches(applied, MailFacts("", "tom@jrk-bayern.de", "Aufnahmeantrag Mia"))).isTrue()
+    }
+
+    @Test
+    fun taskFinder_includesAssignedEmailsAndSuggestsSimilarOnes() {
+        val store = WorkflowStore(app)
+        store.save(application)
+        val accountId = AccountIdFactory.of(ACCOUNT_UUID)
+        val account = mock<LegacyAccount> {
+            on { id } doReturn accountId
+            on { inboxFolderId } doReturn INBOX
+            on { name } doReturn "Verein"
+            on { email } doReturn "vorstand@example.org"
+        }
+        val accountManager = mock<LegacyAccountManager> { on { findAll() } doReturn listOf(account) }
+        val now = 1_800_000_000_000L
+        val messages = listOf(
+            message("1", "lisa@jrk-bayern.de", "Lisa", "Beitritt Paul", now - 1000),
+            message("2", "lisa@jrk-bayern.de", "Lisa", "Beitritt Mia", now - 2000),
+            message("3", "info@example.org", "Info", "Newsletter", now - 3000),
+        )
+        val repository = mock<MessageListRepository> {
+            on { getMessages(any(), any(), any(), any(), any<MessageMapper<Any>>()) } doAnswer { invocation ->
+                val mapper = invocation.getArgument<MessageMapper<Any>>(4)
+                messages.map { mapper.map(it) }
+            }
+        }
+        val paul = MessageReference(accountId, INBOX, "1").toIdentityString()
+        store.assign(WorkflowAssignment(paul, application.id, "Lisa", "lisa@jrk-bayern.de", "Beitritt Paul", now))
+
+        val overview = WorkflowTaskFinder(accountManager, repository, store).scan(now = now, hasTemplates = false)
+
+        assertThat(overview.tasks.map { it.subject to it.assigned }).containsExactly("Beitritt Paul" to true)
+        val similar = overview.suggestions.filterIsInstance<WorkflowSuggestion.SimilarMail>()
+        assertThat(similar.map { it.mail.subject }).containsExactly("Beitritt Mia")
+        assertThat(overview.suggestions.filterIsInstance<WorkflowSuggestion.AddSender>().map { it.sender })
+            .containsExactly("lisa@jrk-bayern.de")
+
+        store.dismissSuggestion(similar.single().key)
+        val again = WorkflowTaskFinder(accountManager, repository, store).scan(now = now, hasTemplates = false)
+        assertThat(again.suggestions.filterIsInstance<WorkflowSuggestion.SimilarMail>()).isEmpty()
+    }
+
+    @Test
+    fun bottomBar() {
+        composeTestRule.setContent {
+            ThunderbirdBoltTheme(darkTheme = false) {
+                androidx.compose.foundation.layout.Column(
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom,
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                ) {
+                    MailWorkflowBottomBar(selected = BottomTab.MAILS, openTasks = 2, onMails = {}, onWorkflows = {})
+                }
+            }
+        }
+        save("workflow_0_bottom_bar.png")
+    }
+
     // endregion
 
     // region Screens
@@ -235,6 +333,14 @@ internal class WorkflowTest : ComposeTest() {
             task("Aufnahmeantrag Max Muster", 0, prepared = emptyList()),
             task("Mitgliedsantrag Erika Beispiel", 1, prepared = listOf("reply")),
             task("Aufnahmeantrag Tom", 9, prepared = listOf("reply", office.id), done = true),
+        )
+        viewModel.suggestions = listOf(
+            WorkflowSuggestion.AddSender(application.id, "@jugendrotkreuz.de", 2),
+            WorkflowSuggestion.SimilarMail(
+                application.id,
+                MailCandidate(reference("77"), "Lisa Jugend", "lisa@jugendrotkreuz.de", "Neuer Antrag Paul", 0L, true),
+            ),
+            WorkflowSuggestion.MissingText("wf-rechnung", "x"),
         )
         viewModel.templates = listOf(
             DocumentTemplate(
@@ -261,6 +367,8 @@ internal class WorkflowTest : ComposeTest() {
         val actions = object : WorkflowActions {
             override fun close() = Unit
             override fun startTask(task: WorkflowTask) = Unit
+            override fun openMail(messageReference: String) = Unit
+            override fun showMails() = Unit
             override fun createWorkflow() = Unit
             override fun confirmDeleteWorkflow(workflow: Workflow) = Unit
             override fun renameTemplate(template: DocumentTemplate) = Unit
@@ -284,6 +392,10 @@ internal class WorkflowTest : ComposeTest() {
         viewModel.tab = WorkflowViewModel.Tab.WORKFLOWS
         composeTestRule.waitForIdle()
         save("workflow_2_list.png")
+        dark = true
+        composeTestRule.waitForIdle()
+        save("workflow_2b_list_dark.png")
+        dark = false
 
         viewModel.edit(application)
         composeTestRule.waitForIdle()

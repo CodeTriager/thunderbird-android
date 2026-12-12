@@ -124,4 +124,15 @@ internal object EditIcons {
         moveTo(9f, 6f); lineTo(12f, 6f); lineTo(12f, 18f); lineTo(9f, 18f)
         moveTo(12f, 12f); lineTo(15f, 12f)
     }
+
+    /** A light bulb: a suggestion. */
+    val Idea = icon("Idea") {
+        moveTo(9f, 18f); lineTo(15f, 18f)
+        moveTo(10f, 21f); lineTo(14f, 21f)
+        moveTo(9f, 15f)
+        curveTo(9f, 13f, 6f, 12f, 6f, 9f)
+        arcToRelative(6f, 6f, 0f, false, true, 12f, 0f)
+        curveTo(18f, 12f, 15f, 13f, 15f, 15f)
+        close()
+    }
 }

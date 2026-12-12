@@ -10,6 +10,7 @@ import android.os.Parcelable
 import android.view.KeyEvent
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.AnimationUtils
 import android.widget.ProgressBar
 import android.widget.Toast
@@ -66,7 +67,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.k9mail.legacy.mailstore.MessageListRepository
+import com.fsck.k9.ui.workflow.BottomTab
+import com.fsck.k9.ui.workflow.MailWorkflowBottomBar
 import com.fsck.k9.ui.workflow.WorkflowActivity
+import com.fsck.k9.ui.workflow.WorkflowViewModel
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
+import androidx.core.view.isVisible
+import net.thunderbird.core.ui.theme.api.FeatureThemeProvider
 import com.fsck.k9.ui.workflow.WorkflowStore
 import com.fsck.k9.ui.workflow.WorkflowTaskFinder
 import net.thunderbird.components.core.logging.Logger
@@ -173,6 +187,13 @@ open class MessageHomeActivity :
      */
     private var noThreading = false
     private var displayMode: DisplayMode = DisplayMode.MESSAGE_LIST
+        set(value) {
+            field = value
+            updateWorkflowBottomBar()
+        }
+    private val featureThemeProvider: FeatureThemeProvider by inject()
+    private var workflowOpenTasks by mutableIntStateOf(0)
+    private var hasWorkflows = false
     private var messageReference: MessageReference? = null
 
     /**
@@ -213,6 +234,7 @@ open class MessageHomeActivity :
         initializeActionBar()
         initializeDrawer()
         initializeAccountFilterBar()
+        initializeWorkflowBottomBar()
 
         if (!decodeExtras(intent)) {
             return
@@ -667,6 +689,7 @@ open class MessageHomeActivity :
 
     public override fun onResume() {
         super.onResume()
+        updateWorkflowTaskCount()
 
         if (messageListActivityConfig == null) {
             messageListActivityConfig = MessageListActivityConfig.create(generalSettingsManager)
@@ -741,10 +764,69 @@ open class MessageHomeActivity :
         updateWorkflowTaskCount()
     }
 
-    /** Counts the open workflow tasks for the drawer, from the local database only. */
+    /**
+     * The bar at the bottom switches between the emails and the workflows; it is only shown once a workflow exists,
+     * and not while a single email fills the screen.
+     */
+    private fun initializeWorkflowBottomBar() {
+        val bar = findViewById<ComposeView>(R.id.workflow_bottom_bar) ?: return
+        bar.setContent {
+            featureThemeProvider.WithTheme {
+                MailWorkflowBottomBar(
+                    selected = BottomTab.MAILS,
+                    openTasks = workflowOpenTasks,
+                    onMails = {},
+                    onWorkflows = ::openWorkflowsTab,
+                    applyNavigationBarInsets = true,
+                )
+            }
+        }
+        // While the bar is shown it takes care of the navigation bar; the content above it must not leave room again.
+        val content = findViewById<ViewGroup>(R.id.content_container) ?: return
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val adjusted = if (bar.isVisible) {
+                val types = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.navigationBars()
+                val current = insets.getInsets(types)
+                WindowInsetsCompat.Builder(insets)
+                    .setInsets(types, Insets.of(current.left, current.top, current.right, 0))
+                    .build()
+            } else {
+                insets
+            }
+            (view as ViewGroup).children.forEach { ViewCompat.dispatchApplyWindowInsets(it, adjusted) }
+            WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    private fun updateWorkflowBottomBar() {
+        val bar = findViewById<ComposeView>(R.id.workflow_bottom_bar) ?: return
+        val visible = hasWorkflows && displayMode != DisplayMode.MESSAGE_VIEW
+        if (bar.isVisible != visible) {
+            bar.isVisible = visible
+            findViewById<View>(R.id.content_container)?.let { ViewCompat.requestApplyInsets(it) }
+        }
+    }
+
+    private fun openWorkflowsTab() {
+        startActivity(WorkflowActivity.createIntent(this, WorkflowViewModel.Tab.TASKS))
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+    }
+
+    /** Counts the open workflow tasks for the drawer and the bottom bar, from the local database only. */
     private fun updateWorkflowTaskCount() {
-        val drawer = navigationDrawer as? DropDownDrawer ?: return
+        val drawer = navigationDrawer as? DropDownDrawer
         lifecycleScope.launch {
+            val workflowsExist = withContext(Dispatchers.IO) {
+                runCatching { WorkflowStore(applicationContext).all().isNotEmpty() }.getOrDefault(false)
+            }
+            hasWorkflows = workflowsExist
+            updateWorkflowBottomBar()
+            if (!workflowsExist) {
+                workflowOpenTasks = 0
+                drawer?.setTaskCount(0)
+                return@launch
+            }
             val count = withContext(Dispatchers.IO) {
                 runCatching {
                     WorkflowTaskFinder(accountManager, messageListRepository, WorkflowStore(applicationContext))
@@ -752,7 +834,8 @@ open class MessageHomeActivity :
                         .count { it.isOpen }
                 }.getOrDefault(0)
             }
-            drawer.setTaskCount(count)
+            workflowOpenTasks = count
+            drawer?.setTaskCount(count)
         }
     }
 

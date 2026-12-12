@@ -60,6 +60,8 @@ import net.thunderbird.components.ui.bolt.theme.BoltTheme
 internal interface WorkflowActions {
     fun close()
     fun startTask(task: WorkflowTask)
+    fun openMail(messageReference: String)
+    fun showMails()
     fun createWorkflow()
     fun confirmDeleteWorkflow(workflow: Workflow)
     fun renameTemplate(template: DocumentTemplate)
@@ -122,6 +124,14 @@ internal fun WorkflowHome(viewModel: WorkflowViewModel, actions: WorkflowActions
                 WorkflowViewModel.Tab.TEMPLATES -> TemplatesTab(viewModel, actions)
             }
         }
+        if (viewModel.workflows.isNotEmpty()) {
+            MailWorkflowBottomBar(
+                selected = BottomTab.WORKFLOWS,
+                openTasks = viewModel.tasks.count { it.isOpen },
+                onMails = actions::showMails,
+                onWorkflows = {},
+            )
+        }
     }
 }
 
@@ -165,6 +175,7 @@ private fun TasksTab(viewModel: WorkflowViewModel, actions: WorkflowActions) {
         items(open, key = { it.messageReference + it.workflow.id }) { task ->
             TaskCard(
                 task = task,
+                onOpenMail = { actions.openMail(task.messageReference) },
                 onStart = { actions.startTask(task) },
                 onDone = { viewModel.markDone(task) },
                 onDismiss = { viewModel.dismiss(task) },
@@ -183,7 +194,11 @@ private fun TasksTab(viewModel: WorkflowViewModel, actions: WorkflowActions) {
             }
             if (viewModel.showDone) {
                 items(done, key = { "done" + it.messageReference + it.workflow.id }) { task ->
-                    DoneTaskRow(task = task, onReopen = { viewModel.reopen(task) })
+                    DoneTaskRow(
+                        task = task,
+                        onOpenMail = { actions.openMail(task.messageReference) },
+                        onReopen = { viewModel.reopen(task) },
+                    )
                 }
             }
         }
@@ -198,16 +213,24 @@ private fun TasksTab(viewModel: WorkflowViewModel, actions: WorkflowActions) {
 }
 
 @Composable
-private fun TaskCard(task: WorkflowTask, onStart: () -> Unit, onDone: () -> Unit, onDismiss: () -> Unit) {
-    Card {
+private fun TaskCard(
+    task: WorkflowTask,
+    onOpenMail: () -> Unit,
+    onStart: () -> Unit,
+    onDone: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Card(onClick = onOpenMail) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(text = task.workflow.name)
             TextBodySmall(
-                text = formatDate(task.date),
+                text = formatDate(task.date) +
+                    if (task.assigned) " · " + stringResource(R.string.workflow_task_assigned) else "",
                 color = BoltTheme.colors.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
             )
+            TextLabelLarge(text = stringResource(R.string.workflow_open_mail), color = BoltTheme.colors.primary)
         }
         TextTitleSmall(
             text = task.subject.ifBlank { stringResource(R.string.workflow_no_subject) },
@@ -244,7 +267,7 @@ private fun TaskCard(task: WorkflowTask, onStart: () -> Unit, onDone: () -> Unit
 }
 
 @Composable
-private fun DoneTaskRow(task: WorkflowTask, onReopen: () -> Unit) {
+private fun DoneTaskRow(task: WorkflowTask, onOpenMail: () -> Unit, onReopen: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -252,6 +275,7 @@ private fun DoneTaskRow(task: WorkflowTask, onReopen: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(BoltTheme.colors.surface)
+            .clickable(onClick = onOpenMail)
             .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
     ) {
         Icon(imageVector = EditIcons.Check, tint = BoltTheme.colors.success, modifier = Modifier.size(20.dp))
@@ -301,12 +325,34 @@ private fun WorkflowsTab(viewModel: WorkflowViewModel, actions: WorkflowActions)
                 modifier = Modifier.padding(top = 10.dp),
             )
         }
+        if (viewModel.suggestions.isNotEmpty()) {
+            item {
+                TextLabelLarge(
+                    text = pluralStringResource(
+                        R.plurals.workflow_suggestions_title,
+                        viewModel.suggestions.size,
+                        viewModel.suggestions.size,
+                    ),
+                    color = BoltTheme.colors.primary,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            items(viewModel.suggestions, key = { it.key }) { suggestion ->
+                SuggestionCard(suggestion, viewModel, actions)
+            }
+        }
         items(viewModel.workflows, key = { it.id }) { workflow ->
+            val open = viewModel.tasks.filter { it.workflow.id == workflow.id && it.isOpen }
             Card(onClick = { viewModel.edit(workflow) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextTitleSmall(text = workflow.name, modifier = Modifier.weight(1f))
                     if (!workflow.hasTrigger) {
                         TextLabelMedium(text = stringResource(R.string.workflow_no_trigger_short), color = BoltTheme.colors.error)
+                    } else {
+                        TextLabelMedium(
+                            text = pluralStringResource(R.plurals.workflow_open_count, open.size, open.size),
+                            color = if (open.isEmpty()) BoltTheme.colors.onSurfaceVariant else BoltTheme.colors.primary,
+                        )
                     }
                 }
                 TextBodySmall(text = triggerSummary(workflow), color = BoltTheme.colors.onSurfaceVariant)
@@ -314,6 +360,22 @@ private fun WorkflowsTab(viewModel: WorkflowViewModel, actions: WorkflowActions)
                     StepRow(text = stringResource(R.string.workflow_step_edit), done = false)
                 }
                 workflow.outputs.forEach { StepRow(text = outputLabel(it, stringResource(R.string.workflow_sender)), done = false) }
+                if (open.isNotEmpty()) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 6.dp),
+                    ) {
+                        open.take(MAX_MAILS_PER_WORKFLOW).forEach { task ->
+                            MailRow(task = task, onClick = { actions.openMail(task.messageReference) })
+                        }
+                        if (open.size > MAX_MAILS_PER_WORKFLOW) {
+                            TextBodySmall(
+                                text = stringResource(R.string.workflow_more_mails, open.size - MAX_MAILS_PER_WORKFLOW),
+                                color = BoltTheme.colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
         item {
@@ -323,6 +385,127 @@ private fun WorkflowsTab(viewModel: WorkflowViewModel, actions: WorkflowActions)
                 onClick = actions::createWorkflow,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
             )
+        }
+    }
+}
+
+private const val MAX_MAILS_PER_WORKFLOW = 3
+
+/** An email of a workflow; tapping it opens the email. */
+@Composable
+private fun MailRow(task: WorkflowTask, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(BoltTheme.colors.surfaceContainerLow)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            TextBodyMedium(
+                text = task.subject.ifBlank { stringResource(R.string.workflow_no_subject) },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TextBodySmall(
+                text = task.senderName.ifBlank { task.senderEmail } + " · " + formatDate(task.date),
+                color = BoltTheme.colors.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        TextLabelLarge(text = "›", color = BoltTheme.colors.primary)
+    }
+}
+
+@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Composable
+private fun SuggestionCard(suggestion: WorkflowSuggestion, viewModel: WorkflowViewModel, actions: WorkflowActions) {
+    val workflow = viewModel.workflows.firstOrNull { it.id == suggestion.workflowId } ?: return
+    val name = workflow.name
+    fun output(id: String) = workflow.outputs.firstOrNull { it.id == id }
+    val sender = stringResource(R.string.workflow_sender)
+    val text = when (suggestion) {
+        is WorkflowSuggestion.AddSender -> pluralStringResource(
+            R.plurals.workflow_suggestion_sender, suggestion.count, name, suggestion.count, suggestion.sender,
+        )
+        is WorkflowSuggestion.AddSubjectWord -> pluralStringResource(
+            R.plurals.workflow_suggestion_subject, suggestion.count, name, suggestion.word, suggestion.count,
+        )
+        is WorkflowSuggestion.SimilarMail -> stringResource(
+            R.string.workflow_suggestion_similar,
+            name,
+            suggestion.mail.subject.ifBlank { stringResource(R.string.workflow_no_subject) },
+            suggestion.mail.senderName.ifBlank { suggestion.mail.senderEmail },
+            formatDate(suggestion.mail.date),
+        )
+        is WorkflowSuggestion.MissingText -> stringResource(
+            R.string.workflow_suggestion_text, name, output(suggestion.outputId)?.let { outputLabel(it, sender) }.orEmpty(),
+        )
+        is WorkflowSuggestion.MissingRecipient -> stringResource(
+            R.string.workflow_suggestion_recipient, name, output(suggestion.outputId)?.let { outputLabel(it, sender) }.orEmpty(),
+        )
+        is WorkflowSuggestion.NoTrigger -> stringResource(R.string.workflow_suggestion_trigger, name)
+        is WorkflowSuggestion.CreateTemplate -> stringResource(R.string.workflow_suggestion_template, name)
+        is WorkflowSuggestion.Overlap -> pluralStringResource(
+            R.plurals.workflow_suggestion_overlap,
+            suggestion.count,
+            name,
+            viewModel.workflows.firstOrNull { it.id == suggestion.otherWorkflowId }?.name.orEmpty(),
+            suggestion.count,
+        )
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(BoltTheme.colors.surface)
+            .border(1.dp, BoltTheme.colors.outlineVariant, RoundedCornerShape(16.dp))
+            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 4.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(
+                imageVector = EditIcons.Idea,
+                tint = BoltTheme.colors.tertiary,
+                modifier = Modifier.size(20.dp).padding(top = 2.dp),
+            )
+            TextBodyMedium(text = text, color = BoltTheme.colors.onSurface, modifier = Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.align(Alignment.End)) {
+            val color = BoltTheme.colors.primary
+            ButtonText(
+                text = stringResource(R.string.workflow_suggestion_ignore),
+                color = color,
+                onClick = { viewModel.dismissSuggestion(suggestion) },
+            )
+            when (suggestion) {
+                is WorkflowSuggestion.AddSender, is WorkflowSuggestion.AddSubjectWord -> ButtonText(
+                    text = stringResource(R.string.workflow_suggestion_apply),
+                    color = color,
+                    onClick = { viewModel.applySuggestion(suggestion) },
+                )
+                is WorkflowSuggestion.SimilarMail -> {
+                    ButtonText(
+                        text = stringResource(R.string.workflow_open_mail),
+                        color = color,
+                        onClick = { actions.openMail(suggestion.mail.messageReference) },
+                    )
+                    ButtonText(
+                        text = stringResource(R.string.workflow_suggestion_assign),
+                        color = color,
+                        onClick = { viewModel.assignSimilar(suggestion) },
+                    )
+                }
+                is WorkflowSuggestion.CreateTemplate -> Unit
+                else -> ButtonText(
+                    text = stringResource(R.string.workflow_suggestion_edit),
+                    color = color,
+                    onClick = { viewModel.edit(workflow) },
+                )
+            }
         }
     }
 }

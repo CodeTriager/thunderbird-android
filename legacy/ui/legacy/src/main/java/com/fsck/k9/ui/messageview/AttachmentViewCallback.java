@@ -22,6 +22,15 @@ public interface AttachmentViewCallback {
     default void onStartWorkflow(String workflowId, java.util.List<AttachmentViewInfo> attachments) {
     }
 
+    /** Whether any workflow exists (then emails can be processed with one by hand). */
+    default boolean hasWorkflows() {
+        return false;
+    }
+
+    /** Lets the user pick a workflow for the shown email. */
+    default void onChooseWorkflow(java.util.List<AttachmentViewInfo> attachments) {
+    }
+
     /** Called once the attachments are shown, e.g. to continue a workflow started from the task list. */
     default void onAttachmentsShown(java.util.List<AttachmentViewInfo> attachments) {
     }

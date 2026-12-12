@@ -40,6 +40,14 @@ class WorkflowActivity : BaseActivity(), WorkflowActions {
             intent.getStringExtra(EXTRA_TAB)?.let { tab ->
                 WorkflowViewModel.Tab.entries.firstOrNull { it.name == tab }?.let { viewModel.tab = it }
             }
+            if (intent.getBooleanExtra(EXTRA_NEW_WORKFLOW, false)) {
+                viewModel.tab = WorkflowViewModel.Tab.WORKFLOWS
+                viewModel.newWorkflow(
+                    name = intent.getStringExtra(EXTRA_NEW_NAME).orEmpty(),
+                    senders = listOfNotNull(intent.getStringExtra(EXTRA_NEW_SENDER)?.takeIf { it.isNotBlank() }),
+                    subjectKeywords = listOfNotNull(intent.getStringExtra(EXTRA_NEW_SUBJECT)?.takeIf { it.isNotBlank() }),
+                )
+            }
         }
 
         setContent {
@@ -67,6 +75,17 @@ class WorkflowActivity : BaseActivity(), WorkflowActions {
         val reference = MessageReference.parse(task.messageReference) ?: return
         WorkflowAutoStart.request(task.messageReference, task.workflow.id)
         startActivity(MessageHomeActivity.actionDisplayMessageIntent(this, reference, messageViewOnly = true))
+    }
+
+    override fun openMail(messageReference: String) {
+        val reference = MessageReference.parse(messageReference) ?: return
+        startActivity(MessageHomeActivity.actionDisplayMessageIntent(this, reference, messageViewOnly = true))
+    }
+
+    override fun showMails() {
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     override fun createWorkflow() {
@@ -139,11 +158,24 @@ class WorkflowActivity : BaseActivity(), WorkflowActions {
 
     companion object {
         private const val EXTRA_TAB = "tab"
+        private const val EXTRA_NEW_WORKFLOW = "new_workflow"
+        private const val EXTRA_NEW_NAME = "new_name"
+        private const val EXTRA_NEW_SENDER = "new_sender"
+        private const val EXTRA_NEW_SUBJECT = "new_subject"
         private const val DIALOG_PADDING_DP = 24
 
         fun createIntent(context: Context, tab: WorkflowViewModel.Tab? = null): Intent =
             Intent(context, WorkflowActivity::class.java).apply {
                 tab?.let { putExtra(EXTRA_TAB, it.name) }
+            }
+
+        /** Opens the editor for a new workflow, prefilled from an email. */
+        fun createNewWorkflowIntent(context: Context, name: String, sender: String, subjectWord: String?): Intent =
+            Intent(context, WorkflowActivity::class.java).apply {
+                putExtra(EXTRA_NEW_WORKFLOW, true)
+                putExtra(EXTRA_NEW_NAME, name)
+                putExtra(EXTRA_NEW_SENDER, sender)
+                putExtra(EXTRA_NEW_SUBJECT, subjectWord)
             }
     }
 }
