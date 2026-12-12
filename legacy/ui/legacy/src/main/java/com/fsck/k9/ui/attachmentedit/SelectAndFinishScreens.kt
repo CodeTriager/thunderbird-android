@@ -25,6 +25,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fsck.k9.ui.R
+import com.fsck.k9.ui.workflow.SendMode
+import com.fsck.k9.ui.workflow.WorkflowOutput
 import net.thunderbird.components.ui.bolt.atom.Checkbox
 import net.thunderbird.components.ui.bolt.atom.CircularProgressIndicator
 import net.thunderbird.components.ui.bolt.atom.button.ButtonFilled
@@ -158,6 +160,15 @@ internal fun SelectScreen(viewModel: AttachmentEditViewModel, onClose: () -> Uni
 /**
  * Screen 4: what was changed, and send as reply / forward or save.
  */
+/** The emails a workflow prepares from the edited documents. */
+internal class WorkflowFinish(
+    val name: String,
+    val outputs: List<Pair<WorkflowOutput, String>>,
+    val prepared: Set<String>,
+    val onPrepare: (WorkflowOutput) -> Unit,
+    val onDone: () -> Unit,
+)
+
 @Suppress("LongMethod")
 @Composable
 internal fun FinishScreen(
@@ -168,6 +179,7 @@ internal fun FinishScreen(
     onSave: () -> Unit,
     onSaveTemplate: (Int) -> Unit = {},
     onManageTemplates: () -> Unit = {},
+    workflow: WorkflowFinish? = null,
 ) {
     val editedCount = viewModel.editingOrder.count { viewModel.isEdited(it) }
     Column(modifier = Modifier.fillMaxSize().background(BoltTheme.colors.surfaceContainerLow)) {
@@ -302,6 +314,8 @@ internal fun FinishScreen(
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
                     TextBodyMedium(text = stringResource(R.string.attachment_edit_exporting))
                 }
+            } else if (workflow != null) {
+                WorkflowActions(workflow, onSave)
             } else {
                 if (canReply) {
                     ButtonFilled(
@@ -333,6 +347,59 @@ internal fun FinishScreen(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun WorkflowActions(workflow: WorkflowFinish, onSave: () -> Unit) {
+    val next = workflow.outputs.firstOrNull { (output, _) -> output.id !in workflow.prepared }?.first
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(imageVector = EditIcons.Workflow, tint = BoltTheme.colors.primary, modifier = Modifier.size(20.dp))
+        TextLabelLarge(
+            text = stringResource(R.string.workflow_finish_title, workflow.name),
+            color = BoltTheme.colors.primary,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    workflow.outputs.forEach { (output, label) ->
+        val prepared = output.id in workflow.prepared
+        val text = if (prepared) stringResource(R.string.workflow_finish_prepared, label) else label
+        val icon = when (output.mode) {
+            SendMode.REPLY -> EditIcons.Reply
+            SendMode.FORWARD -> EditIcons.Forward
+            SendMode.NEW -> EditIcons.Forward
+        }
+        if (output.id == next?.id) {
+            ButtonFilled(text = text, icon = icon, onClick = { workflow.onPrepare(output) }, modifier = Modifier.fillMaxWidth())
+        } else {
+            ButtonOutlined(
+                text = text,
+                icon = if (prepared) EditIcons.Check else icon,
+                onClick = { workflow.onPrepare(output) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ButtonText(
+            text = stringResource(R.string.attachment_edit_action_save),
+            onClick = onSave,
+            modifier = Modifier.weight(1f),
+        )
+        if (next == null) {
+            ButtonFilled(
+                text = stringResource(R.string.workflow_finish_done),
+                icon = EditIcons.Check,
+                onClick = workflow.onDone,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            ButtonText(
+                text = stringResource(R.string.workflow_finish_later),
+                onClick = workflow.onDone,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

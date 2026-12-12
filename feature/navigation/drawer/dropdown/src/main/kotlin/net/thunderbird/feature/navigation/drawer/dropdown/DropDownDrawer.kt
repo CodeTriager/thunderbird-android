@@ -36,6 +36,7 @@ class DropDownDrawer(
     private val openSettings: () -> Unit,
     private val openAddAccount: () -> Unit,
     createDrawerListener: () -> DrawerLayout.DrawerListener,
+    private val openTasks: (() -> Unit)? = null,
 ) : NavigationDrawer, KoinComponent {
 
     private val themeProvider: FeatureThemeProvider by inject()
@@ -43,6 +44,7 @@ class DropDownDrawer(
     private val drawerContent: ComposeView = parent.findViewById(R.id.navigation_drawer_content)
 
     private val drawerState = MutableStateFlow(FolderDrawerState())
+    private val taskCount = MutableStateFlow(0)
 
     init {
         drawer.addDrawerListener(createDrawerListener())
@@ -56,6 +58,7 @@ class DropDownDrawer(
         drawerContent.setContent {
             themeProvider.WithTheme {
                 val state = drawerState.collectAsStateWithLifecycle()
+                val openTaskCount = taskCount.collectAsStateWithLifecycle()
 
                 DrawerView(
                     drawerState = state.value,
@@ -65,9 +68,16 @@ class DropDownDrawer(
                     openSettings = openSettings,
                     openAddAccount = openAddAccount,
                     closeDrawer = { close() },
+                    openTasks = openTasks?.let { open -> { close(); open() } },
+                    taskCount = openTaskCount.value,
                 )
             }
         }
+    }
+
+    /** Number of open workflow tasks, shown on the tasks button. */
+    fun setTaskCount(count: Int) {
+        taskCount.value = count
     }
 
     override val isOpen: Boolean

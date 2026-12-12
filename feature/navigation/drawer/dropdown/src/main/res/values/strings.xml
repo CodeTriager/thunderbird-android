@@ -20,4 +20,6 @@
     <string name="navigation_drawer_dropdown_accounts_header">Accounts</string>
     <string name="navigation_drawer_dropdown_all_inboxes">All inboxes</string>
     <string name="navigation_drawer_dropdown_action_sync_short">Sync</string>
+    <string name="navigation_drawer_dropdown_action_tasks">Tasks &amp; workflows</string>
+    <string name="navigation_drawer_dropdown_action_tasks_count">Tasks &amp; workflows (%1$d open)</string>
 </resources>

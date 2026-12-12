@@ -63,6 +63,12 @@ import com.fsck.k9.view.ViewSwitcher.OnSwitchCompleteListener
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.textview.MaterialTextView
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import app.k9mail.legacy.mailstore.MessageListRepository
+import com.fsck.k9.ui.workflow.WorkflowActivity
+import com.fsck.k9.ui.workflow.WorkflowStore
+import com.fsck.k9.ui.workflow.WorkflowTaskFinder
 import net.thunderbird.components.core.logging.Logger
 import net.thunderbird.core.android.account.LegacyAccount
 import net.thunderbird.core.android.account.LegacyAccountManager
@@ -141,6 +147,7 @@ open class MessageHomeActivity :
     private val foldableStateObserver: FoldableStateObserver by inject { parametersOf(this) }
     private val featureFlagProvider: MultiFeatureFlagProviderEvaluator by inject()
     private val storageProvider: StorageProvider by inject()
+    private val messageListRepository: MessageListRepository by inject()
 
     private lateinit var actionBar: ActionBar
 
@@ -729,7 +736,24 @@ open class MessageHomeActivity :
             openUnifiedFolder = { role -> openUnifiedFolder(role) },
             openSettings = { SettingsActivity.launch(this) },
             createDrawerListener = { createDrawerListener() },
+            openTasks = { startActivity(WorkflowActivity.createIntent(this)) },
         )
+        updateWorkflowTaskCount()
+    }
+
+    /** Counts the open workflow tasks for the drawer, from the local database only. */
+    private fun updateWorkflowTaskCount() {
+        val drawer = navigationDrawer as? DropDownDrawer ?: return
+        lifecycleScope.launch {
+            val count = withContext(Dispatchers.IO) {
+                runCatching {
+                    WorkflowTaskFinder(accountManager, messageListRepository, WorkflowStore(applicationContext))
+                        .find()
+                        .count { it.isOpen }
+                }.getOrDefault(0)
+            }
+            drawer.setTaskCount(count)
+        }
     }
 
     private fun createDrawerListener(): DrawerListener {
@@ -743,6 +767,7 @@ open class MessageHomeActivity :
             override fun onDrawerStateChanged(newState: Int) = Unit
 
             override fun onDrawerOpened(drawerView: View) {
+                updateWorkflowTaskCount()
                 collapseSearchView()
                 messageListFragment?.finishActionMode()
             }

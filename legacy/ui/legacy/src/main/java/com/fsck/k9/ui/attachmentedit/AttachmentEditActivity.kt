@@ -35,6 +35,16 @@ import androidx.lifecycle.lifecycleScope
 import com.fsck.k9.activity.MessageCompose
 import com.fsck.k9.ui.R
 import com.fsck.k9.ui.base.BaseActivity
+import com.fsck.k9.ui.workflow.SendMode
+import com.fsck.k9.ui.workflow.Workflow
+import com.fsck.k9.ui.workflow.WorkflowActivity
+import com.fsck.k9.ui.workflow.WorkflowFile
+import com.fsck.k9.ui.workflow.WorkflowLauncher
+import com.fsck.k9.ui.workflow.WorkflowOutput
+import com.fsck.k9.ui.workflow.WorkflowRun
+import com.fsck.k9.ui.workflow.WorkflowStore
+import com.fsck.k9.ui.workflow.WorkflowViewModel
+import com.fsck.k9.ui.workflow.workflowOutputLabel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -59,6 +69,10 @@ class AttachmentEditActivity : BaseActivity() {
     private val signatureStore by lazy { SignatureStore(this) }
 
     private var signatureTarget by mutableStateOf<InsertTarget?>(null)
+    private val workflowStore by lazy { WorkflowStore(this) }
+    private var workflowRun: WorkflowRun? = null
+    private var workflow: Workflow? = null
+    private var preparedOutputs by mutableStateOf<Set<String>>(emptySet())
     private var pendingSaveFiles: List<AttachmentExporter.ExportedFile> = emptyList()
 
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
@@ -83,6 +97,11 @@ class AttachmentEditActivity : BaseActivity() {
         }
         viewModel.initialize(attachments, intent.getIntExtra(EXTRA_START_INDEX, -1))
         val canReply = intent.getStringExtra(EXTRA_MESSAGE_REFERENCE) != null
+        workflowRun = IntentCompat.getParcelableExtra(intent, EXTRA_WORKFLOW_RUN, WorkflowRun::class.java)
+        workflow = workflowRun?.let { workflowStore.get(it.workflowId) }
+        workflowRun?.let { run ->
+            preparedOutputs = workflowStore.doneFor(run.messageReference, run.workflowId)?.preparedOutputs.orEmpty().toSet()
+        }
 
         setContent {
             themeProvider.WithTheme {
@@ -105,6 +124,7 @@ class AttachmentEditActivity : BaseActivity() {
                                 onSave = { export(::save) },
                                 onSaveTemplate = ::saveTemplate,
                                 onManageTemplates = ::manageTemplates,
+                                workflow = workflowFinish(),
                             )
                         }
     
@@ -130,6 +150,46 @@ class AttachmentEditActivity : BaseActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.reloadTemplates()
+    }
+
+    private fun workflowFinish(): WorkflowFinish? {
+        val workflow = workflow ?: return null
+        val run = workflowRun ?: return null
+        val sender = run.senderName.ifBlank { run.senderEmail }
+        return WorkflowFinish(
+            name = workflow.name,
+            outputs = workflow.outputs.map { it to workflowOutputLabel(this, it, sender) },
+            prepared = preparedOutputs,
+            onPrepare = ::prepareWorkflowEmail,
+            onDone = ::finish,
+        )
+    }
+
+    /** Exports the documents and opens the email the workflow prepares; the editor stays open for the next one. */
+    private fun prepareWorkflowEmail(output: WorkflowOutput) {
+        val workflow = workflow ?: return
+        val run = workflowRun ?: return
+        export { exported ->
+            val forward = output.mode == SendMode.FORWARD
+            val attached = if (forward) exported.filter { it.edited } else exported
+            val files = attached.map { WorkflowFile(it.file.uri, it.file.mimeType, it.file.displayName) }
+            val replaced = if (forward) {
+                val sent = exported.filter { !it.edited }.map { it.attachmentIndex }.toSet()
+                viewModel.editingOrder
+                    .filter { index -> viewModel.isEdited(index) || index !in sent }
+                    .map { index -> viewModel.attachments[index].uri }
+            } else {
+                emptyList()
+            }
+            workflowStore.markPrepared(run.messageReference, workflow.id, output.id, workflow.outputs.map { it.id })
+            preparedOutputs = preparedOutputs + output.id
+            startActivity(WorkflowLauncher.composeIntent(this, run, output, files, replaced))
         }
     }
 
@@ -322,42 +382,41 @@ class AttachmentEditActivity : BaseActivity() {
             titleRes = R.string.attachment_edit_template_name_title,
             hintRes = R.string.attachment_edit_template_name_hint,
         ) { name ->
-            lifecycleScope.launch {
-                val result = runCatching { viewModel.saveTemplate(index, name) }.getOrNull()
-                val message = when {
-                    result == null -> getString(R.string.attachment_edit_template_save_failed)
-                    !result.hasText -> getString(R.string.attachment_edit_template_saved_no_text, result.name)
-                    else -> resources.getQuantityString(
-                        R.plurals.attachment_edit_template_saved,
-                        result.anchoredCount,
-                        result.name,
-                        result.anchoredCount,
-                        result.fieldCount,
-                    )
-                }
-                Toast.makeText(this@AttachmentEditActivity, message, Toast.LENGTH_LONG).show()
+            val existing = viewModel.templates.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            if (existing == null) {
+                storeTemplate(index, name)
+            } else {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(getString(R.string.attachment_edit_template_replace_title, existing.name))
+                    .setMessage(R.string.attachment_edit_template_replace_message)
+                    .setPositiveButton(R.string.attachment_edit_template_replace) { _, _ -> storeTemplate(index, name) }
+                    .setNeutralButton(R.string.attachment_edit_template_other_name) { _, _ -> saveTemplate(index) }
+                    .setNegativeButton(R.string.attachment_edit_discard_cancel, null)
+                    .show()
             }
         }
     }
 
-    private fun manageTemplates() {
-        val templates = viewModel.templates
-        if (templates.isEmpty()) return
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.attachment_edit_template_manage_title)
-            .setItems(templates.map { it.name }.toTypedArray()) { _, which ->
-                val template = templates[which]
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(getString(R.string.attachment_edit_template_delete_title, template.name))
-                    .setMessage(R.string.attachment_edit_template_delete_message)
-                    .setPositiveButton(R.string.attachment_edit_template_delete) { _, _ ->
-                        viewModel.deleteTemplate(template.id)
-                    }
-                    .setNegativeButton(R.string.attachment_edit_discard_cancel, null)
-                    .show()
+    private fun storeTemplate(index: Int, name: String) {
+        lifecycleScope.launch {
+            val result = runCatching { viewModel.saveTemplate(index, name) }.getOrNull()
+            val message = when {
+                result == null -> getString(R.string.attachment_edit_template_save_failed)
+                !result.hasText -> getString(R.string.attachment_edit_template_saved_no_text, result.name)
+                else -> resources.getQuantityString(
+                    R.plurals.attachment_edit_template_saved,
+                    result.anchoredCount,
+                    result.name,
+                    result.anchoredCount,
+                    result.fieldCount,
+                )
             }
-            .setNegativeButton(R.string.attachment_edit_close, null)
-            .show()
+            Toast.makeText(this@AttachmentEditActivity, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun manageTemplates() {
+        startActivity(WorkflowActivity.createIntent(this, WorkflowViewModel.Tab.TEMPLATES))
     }
 
     private fun askForText(
@@ -509,6 +568,7 @@ class AttachmentEditActivity : BaseActivity() {
         private const val EXTRA_ATTACHMENTS = "attachments"
         private const val EXTRA_START_INDEX = "start_index"
         private const val EXTRA_MESSAGE_REFERENCE = "message_reference"
+        private const val EXTRA_WORKFLOW_RUN = "workflow_run"
 
         private const val INK_COLOR = 0xFF1B1D22.toInt()
         private const val TEXT_HEIGHT = 0.022f
@@ -527,11 +587,13 @@ class AttachmentEditActivity : BaseActivity() {
             attachments: List<EditableAttachment>,
             messageReference: String?,
             startIndex: Int = -1,
+            workflowRun: WorkflowRun? = null,
         ): Intent {
             return Intent(context, AttachmentEditActivity::class.java).apply {
                 putParcelableArrayListExtra(EXTRA_ATTACHMENTS, ArrayList(attachments))
                 putExtra(EXTRA_MESSAGE_REFERENCE, messageReference)
                 putExtra(EXTRA_START_INDEX, startIndex)
+                workflowRun?.let { putExtra(EXTRA_WORKFLOW_RUN, it) }
             }
         }
     }

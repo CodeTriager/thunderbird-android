@@ -115,4 +115,13 @@ internal object EditIcons {
         moveTo(8f, 13f); lineTo(16f, 13f)
         moveTo(8f, 17f); lineTo(12f, 17f)
     }
+
+    /** Three steps connected by a line: a workflow. */
+    val Workflow = icon("Workflow") {
+        moveTo(5f, 4f); lineTo(9f, 4f); lineTo(9f, 8f); lineTo(5f, 8f); close()
+        moveTo(15f, 10f); lineTo(19f, 10f); lineTo(19f, 14f); lineTo(15f, 14f); close()
+        moveTo(5f, 16f); lineTo(9f, 16f); lineTo(9f, 20f); lineTo(5f, 20f); close()
+        moveTo(9f, 6f); lineTo(12f, 6f); lineTo(12f, 18f); lineTo(9f, 18f)
+        moveTo(12f, 12f); lineTo(15f, 12f)
+    }
 }

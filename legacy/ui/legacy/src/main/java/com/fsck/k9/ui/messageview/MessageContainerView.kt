@@ -3,6 +3,7 @@ package com.fsck.k9.ui.messageview
 import androidx.compose.ui.res.stringResource
 import com.fsck.k9.ui.attachmentedit.EditIcons
 import com.fsck.k9.ui.attachmentedit.EditableAttachment
+import net.thunderbird.components.ui.bolt.atom.button.ButtonFilled
 import net.thunderbird.components.ui.bolt.atom.button.ButtonOutlined
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
@@ -533,10 +534,30 @@ class MessageContainerView(context: Context, attrs: AttributeSet?) :
                                 .padding(BoltTheme.spacings.double),
                             verticalArrangement = Arrangement.spacedBy(BoltTheme.spacings.default),
                         ) {
-                            val editable = remember(state.attachments, attachmentViewInfoMapper) {
+                            val shown = remember(state.attachments, attachmentViewInfoMapper) {
                                 state.attachments
                                     .map { with(attachmentViewInfoMapper) { it.toDomainItem() as AttachmentViewInfo } }
-                                    .filter { !it.inlineAttachment && EditableAttachment.isEditable(it.mimeType, it.displayName) }
+                                    .filter { !it.inlineAttachment }
+                            }
+                            val editable = remember(shown) {
+                                shown.filter { EditableAttachment.isEditable(it.mimeType, it.displayName) }
+                            }
+                            val workflows = remember(messageViewInfo) {
+                                attachmentCallback?.workflowsFor(messageViewInfo).orEmpty()
+                            }
+                            val expectsAttachments = !messageViewInfo.attachments.isNullOrEmpty()
+                            LaunchedEffect(shown, expectsAttachments) {
+                                if (shown.isNotEmpty() || !expectsAttachments) {
+                                    attachmentCallback?.onAttachmentsShown(shown)
+                                }
+                            }
+                            workflows.forEach { workflow ->
+                                ButtonFilled(
+                                    text = context.getString(R.string.workflow_start_button, workflow.name),
+                                    icon = EditIcons.Workflow,
+                                    onClick = { attachmentCallback?.onStartWorkflow(workflow.id, shown) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                             if (editable.isNotEmpty()) {
                                 ButtonOutlined(

@@ -12,4 +12,6 @@
     <string name="navigation_drawer_dropdown_accounts_header">Konten</string>
     <string name="navigation_drawer_dropdown_all_inboxes">Alle Posteingänge</string>
     <string name="navigation_drawer_dropdown_action_sync_short">Abrufen</string>
+    <string name="navigation_drawer_dropdown_action_tasks">Aufgaben &amp; Workflows</string>
+    <string name="navigation_drawer_dropdown_action_tasks_count">Aufgaben &amp; Workflows (%1$d offen)</string>
 </resources>

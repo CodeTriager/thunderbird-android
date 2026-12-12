@@ -215,6 +215,11 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
     public static final String EXTRA_ADDITIONAL_ATTACHMENT_TYPES = "additional_attachment_types";
     /** When forwarding: attachments of the original message (internal URIs) to leave out, e.g. replaced by edits. */
     public static final String EXTRA_EXCLUDED_SOURCE_ATTACHMENTS = "excluded_source_attachments";
+    /** Prepared by a workflow: recipients (text addresses), subject and text to put into the new message. */
+    public static final String EXTRA_PRESET_TO = "preset_to";
+    public static final String EXTRA_PRESET_CC = "preset_cc";
+    public static final String EXTRA_PRESET_SUBJECT = "preset_subject";
+    public static final String EXTRA_PRESET_BODY = "preset_body";
 
     private static final String STATE_KEY_SOURCE_MESSAGE_PROCED =
             "com.fsck.k9.activity.MessageCompose.stateKeySourceMessageProced";
@@ -306,6 +311,8 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
      * have already been added from the restore of the view state.
      */
     private boolean relatedMessageProcessed = false;
+    /** Workflow presets (recipients, subject, text) still have to be applied. */
+    private boolean presetsPending = false;
     private MessageLoaderCallbacks messageLoaderCallbacks;
     private MessageViewInfo currentMessageViewInfo;
 
@@ -518,6 +525,7 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
 
         if (savedInstanceState == null) {
             addAdditionalAttachmentsFromIntent(intent);
+            presetsPending = true;
         }
 
 
@@ -633,6 +641,10 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
         updateMessageFormat();
 
         setTitle();
+
+        if (presetsPending && (action == Action.COMPOSE || relatedMessageProcessed)) {
+            applyPresetsFromIntent();
+        }
 
         currentMessageBuilder = (MessageBuilder) getLastCustomNonConfigurationInstance();
         if (currentMessageBuilder != null) {
@@ -1579,7 +1591,41 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
             changesMadeSinceLastSave = false;
         }
 
+        if (presetsPending) {
+            applyPresetsFromIntent();
+        }
+
         updateMessageFormat();
+    }
+
+    /** Fills in what a workflow prepared: extra recipients, subject and the text above the quoted message. */
+    private void applyPresetsFromIntent() {
+        presetsPending = false;
+        Intent intent = getIntent();
+        ArrayList<String> to = intent.getStringArrayListExtra(EXTRA_PRESET_TO);
+        ArrayList<String> cc = intent.getStringArrayListExtra(EXTRA_PRESET_CC);
+        String subject = intent.getStringExtra(EXTRA_PRESET_SUBJECT);
+        String body = intent.getStringExtra(EXTRA_PRESET_BODY);
+        boolean hasRecipients = (to != null && !to.isEmpty()) || (cc != null && !cc.isEmpty());
+        if (hasRecipients) {
+            recipientPresenter.addPresetRecipients(
+                to != null ? to : new ArrayList<>(),
+                cc != null ? cc : new ArrayList<>()
+            );
+        }
+        if (subject != null) {
+            subjectView.setText(subject);
+        }
+        if (body != null) {
+            messageContentView.setText(CrLfConverter.toLf(body));
+        }
+        if (hasRecipients || subject != null || body != null) {
+            changesMadeSinceLastSave = true;
+            if (body != null) {
+                messageContentView.requestFocus();
+                messageContentView.setSelection(0);
+            }
+        }
     }
 
     private void processMessageToReplyTo(MessageViewInfo messageViewInfo) throws MessagingException {

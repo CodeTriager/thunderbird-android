@@ -2,6 +2,15 @@ package com.fsck.k9.ui.messageview
 
 import com.fsck.k9.ui.attachmentedit.AttachmentEditActivity
 import com.fsck.k9.ui.attachmentedit.EditableAttachment
+import com.fsck.k9.ui.workflow.MailFacts
+import com.fsck.k9.ui.workflow.Workflow
+import com.fsck.k9.ui.workflow.WorkflowAutoStart
+import com.fsck.k9.ui.workflow.WorkflowLauncher
+import com.fsck.k9.ui.workflow.WorkflowMatcher
+import com.fsck.k9.ui.workflow.WorkflowOutput
+import com.fsck.k9.ui.workflow.WorkflowRun
+import com.fsck.k9.ui.workflow.WorkflowStore
+import com.fsck.k9.ui.workflow.workflowOutputLabel
 import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Context
@@ -58,6 +67,7 @@ import com.fsck.k9.mail.Part
 import com.fsck.k9.mailstore.AttachmentViewInfo
 import com.fsck.k9.mailstore.LocalMessage
 import com.fsck.k9.mailstore.MessageViewInfo
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.fsck.k9.provider.RawMessageProvider
 import com.fsck.k9.ui.R
 import com.fsck.k9.ui.base.extensions.withArguments
@@ -1263,6 +1273,101 @@ class MessageViewFragment :
             )
         }
     }
+
+    // region Workflows
+
+    private val workflowStore by lazy { WorkflowStore(requireContext()) }
+
+    override fun workflowsFor(messageViewInfo: MessageViewInfo): List<Workflow> {
+        return runCatching { WorkflowMatcher.matching(workflowStore.all(), mailFactsOf(messageViewInfo)) }
+            .getOrDefault(emptyList())
+    }
+
+    override fun onAttachmentsShown(attachments: List<AttachmentViewInfo>) {
+        val workflowId = WorkflowAutoStart.consume(messageReference.toIdentityString()) ?: return
+        onStartWorkflow(workflowId, attachments)
+    }
+
+    override fun onStartWorkflow(workflowId: String, attachments: List<AttachmentViewInfo>) {
+        val workflow = workflowStore.get(workflowId) ?: return
+        val messageViewInfo = mMessageViewInfo ?: return
+        val facts = mailFactsOf(messageViewInfo)
+        val run = WorkflowRun(
+            workflowId = workflow.id,
+            messageReference = messageReference.toIdentityString(),
+            senderName = facts.senderName,
+            senderEmail = facts.senderEmail,
+            subject = facts.subject,
+        )
+        val selected = attachments.filter { info ->
+            val name = info.displayName.orEmpty()
+            EditableAttachment.isEditable(info.mimeType, info.displayName) && WorkflowMatcher.selects(workflow, name)
+        }
+        if (workflow.editAttachments && selected.isNotEmpty()) {
+            lifecycleScope.launch {
+                val available = selected.filter { createAttachmentController(it).ensureContentAvailable() }
+                val context = context ?: return@launch
+                if (available.isEmpty()) return@launch
+                val editable = available.map { info ->
+                    EditableAttachment(
+                        uri = info.internalUri,
+                        displayName = info.displayName ?: getString(MessageReaderR.string.unnamed_attachment_title),
+                        mimeType = info.mimeType ?: "application/octet-stream",
+                    )
+                }
+                startActivity(
+                    AttachmentEditActivity.createIntent(
+                        context = context,
+                        attachments = editable,
+                        messageReference = messageReference.toIdentityString(),
+                        startIndex = if (editable.size == 1) 0 else -1,
+                        workflowRun = run,
+                    ),
+                )
+            }
+        } else {
+            prepareWorkflowEmails(workflow, run)
+        }
+    }
+
+    /** Without documents to edit the emails are prepared right away (one after the other if there are several). */
+    private fun prepareWorkflowEmails(workflow: Workflow, run: WorkflowRun) {
+        val context = context ?: return
+        val outputs = workflow.outputs
+        if (outputs.isEmpty()) return
+        fun launch(output: WorkflowOutput) {
+            workflowStore.markPrepared(run.messageReference, workflow.id, output.id, outputs.map { it.id })
+            startActivity(WorkflowLauncher.composeIntent(context, run, output, files = emptyList()))
+        }
+        if (outputs.size == 1) {
+            launch(outputs.single())
+            return
+        }
+        val prepared = workflowStore.doneFor(run.messageReference, workflow.id)?.preparedOutputs.orEmpty()
+        val labels = outputs.map { output ->
+            val label = workflowOutputLabel(context, output, run.senderName.ifBlank { run.senderEmail })
+            if (output.id in prepared) "✓ $label" else label
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(workflow.name)
+            .setItems(labels.toTypedArray()) { _, which -> launch(outputs[which]) }
+            .setNegativeButton(R.string.attachment_edit_discard_cancel, null)
+            .show()
+    }
+
+    private fun mailFactsOf(messageViewInfo: MessageViewInfo): MailFacts {
+        val from = messageViewInfo.message?.from?.firstOrNull()
+        return MailFacts(
+            senderName = from?.personal.orEmpty(),
+            senderEmail = from?.address.orEmpty(),
+            subject = messageViewInfo.subject ?: messageViewInfo.message?.subject.orEmpty(),
+            attachmentNames = messageViewInfo.attachments.orEmpty()
+                .filter { !it.inlineAttachment }
+                .map { it.displayName.orEmpty() },
+        )
+    }
+
+    // endregion
 
     fun onSaveAllAttachments() {
         try {

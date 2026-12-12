@@ -171,6 +171,12 @@
             />
 
         <activity
+            android:name="com.fsck.k9.ui.workflow.WorkflowActivity"
+            android:label="@string/workflow_title"
+            android:windowSoftInputMode="adjustResize"
+            />
+
+        <activity
             android:name="com.fsck.k9.ui.backgroundstatus.BackgroundStatusActivity"
             android:label="@string/background_status_title"
             />

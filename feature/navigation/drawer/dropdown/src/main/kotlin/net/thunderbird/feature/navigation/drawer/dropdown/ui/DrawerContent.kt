@@ -80,6 +80,8 @@ internal fun DrawerContent(
     state: State,
     onEvent: (Event) -> Unit,
     modifier: Modifier = Modifier,
+    onTasksClick: (() -> Unit)? = null,
+    taskCount: Int = 0,
 ) {
     val additionalWidth = getAdditionalWidth()
 
@@ -100,6 +102,22 @@ internal fun DrawerContent(
                 onEvent = onEvent,
                 modifier = Modifier.weight(1f),
             )
+            if (onTasksClick != null) {
+                ButtonOutlined(
+                    text = if (taskCount > 0) {
+                        stringResource(R.string.navigation_drawer_dropdown_action_tasks_count, taskCount)
+                    } else {
+                        stringResource(R.string.navigation_drawer_dropdown_action_tasks)
+                    },
+                    onClick = onTasksClick,
+                    icon = Icons.Outlined.Check,
+                    contentPadding = BottomButtonPadding,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .padding(top = 4.dp),
+                )
+            }
             BottomActions(
                 isLoading = state.isLoading,
                 onSettingsClick = { onEvent(Event.OnSettingsClick) },

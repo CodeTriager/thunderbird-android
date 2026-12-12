@@ -277,6 +277,14 @@ class RecipientPresenter(
 
     fun isToAddressAdded() = isToAddressAdded
 
+    /** Adds recipients given as text (e.g. stored in a workflow); invalid entries are ignored. */
+    fun addPresetRecipients(to: List<String>, cc: List<String>) {
+        val toAddresses = to.flatMap { Address.parseUnencoded(it).toList() }
+        val ccAddresses = cc.flatMap { Address.parseUnencoded(it).toList() }
+        if (toAddresses.isNotEmpty()) addToAddresses(*toAddresses.toTypedArray())
+        if (ccAddresses.isNotEmpty()) addCcAddresses(*ccAddresses.toTypedArray())
+    }
+
     private fun addCcAddresses(vararg ccAddresses: Address) {
         if (ccAddresses.isNotEmpty()) {
             addRecipientsFromAddresses(RecipientType.CC, *ccAddresses)

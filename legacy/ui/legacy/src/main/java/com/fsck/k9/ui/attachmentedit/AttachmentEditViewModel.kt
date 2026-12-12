@@ -435,6 +435,10 @@ internal class AttachmentEditViewModel(application: Application) : AndroidViewMo
         }
     }
 
+    fun reloadTemplates() {
+        templates = templateStore.all()
+    }
+
     fun deleteTemplate(id: String) {
         templateStore.delete(id)
         templates = templateStore.all()

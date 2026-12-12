@@ -83,7 +83,7 @@ internal class DrawerScreenshotTest : ComposeTest() {
         )
 
         setContentWithTheme {
-            DrawerContent(state = state, onEvent = {})
+            DrawerContent(state = state, onEvent = {}, onTasksClick = {}, taskCount = 2)
         }
 
         val bitmap = composeTestRule.onRoot().captureToImage().asAndroidBitmap()

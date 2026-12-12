@@ -21,6 +21,8 @@ internal fun DrawerView(
     openSettings: () -> Unit,
     openAddAccount: () -> Unit,
     closeDrawer: () -> Unit,
+    openTasks: (() -> Unit)? = null,
+    taskCount: Int = 0,
     viewModel: ViewModel = koinViewModel<DrawerViewModel>(),
 ) {
     val (state, dispatch) = viewModel.observe { effect ->
@@ -53,5 +55,7 @@ internal fun DrawerView(
     DrawerContent(
         state = state.value,
         onEvent = { dispatch(it) },
+        onTasksClick = openTasks,
+        taskCount = taskCount,
     )
 }
