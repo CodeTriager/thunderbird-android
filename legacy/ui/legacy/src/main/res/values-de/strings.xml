@@ -1118,4 +1118,19 @@
     </plurals>
     <string name="attachment_edit_template_saved_no_text">Vorlage „%1$s“ gespeichert, aber im Dokument wurde kein Text gefunden. Sie kann nicht automatisch erkannt werden.</string>
     <string name="attachment_edit_template_save_failed">Die Vorlage konnte nicht gespeichert werden.</string>
+    <string name="attachment_edit_field_fixed">Fester Text</string>
+    <string name="attachment_edit_field_today">Heutiges Datum</string>
+    <string name="attachment_edit_field_doc_date">Datum aus dem Dokument</string>
+    <string name="attachment_edit_field_doc_text">Text aus dem Dokument</string>
+    <string name="attachment_edit_field_doc_info">„Aus dem Dokument“: Danach tippst du auf die Stelle im Dokument (oder ziehst einen Rahmen darum). Als Vorlage gespeichert, wird der Wert bei jedem neuen Exemplar neu gelesen.</string>
+    <string name="attachment_edit_source_pick_date">Tippe auf das Datum im Dokument oder zieh einen Rahmen darum</string>
+    <string name="attachment_edit_source_pick_text">Tippe auf den Text im Dokument oder zieh einen Rahmen darum</string>
+    <string name="attachment_edit_source_confirm_date">Datum prüfen</string>
+    <string name="attachment_edit_source_confirm_text">Text prüfen</string>
+    <string name="attachment_edit_source_confirm_info">Das konnte in %1$s nicht sicher gelesen werden (z. B. Handschrift). Bitte prüfen oder eintippen.</string>
+    <string name="attachment_edit_source_date_hint">Datum, z. B. 17.9.26</string>
+    <string name="attachment_edit_source_date_preview">Wird eingesetzt als %1$s</string>
+    <string name="attachment_edit_source_date_invalid">Noch kein gültiges Datum</string>
+    <string name="attachment_edit_source_skip">Später</string>
+    <string name="attachment_edit_source_apply">Einsetzen</string>
 </resources>

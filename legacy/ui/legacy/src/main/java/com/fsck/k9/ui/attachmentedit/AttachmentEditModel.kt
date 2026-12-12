@@ -66,6 +66,8 @@ sealed interface ElementContent {
         val color: Int,
         /** Inserted with the date tool: templates fill in the current date. */
         val isDate: Boolean = false,
+        /** Filled from another place of the document (e.g. a date written next to "Datum, Ort"). */
+        val source: TextSource? = null,
     ) : ElementContent
 
     /** Handwritten strokes, points relative to the element box (0..1). */
@@ -78,6 +80,28 @@ sealed interface ElementContent {
     @Serializable
     data class Cross(val color: Int) : ElementContent
 }
+
+/** What a field copies from its source. */
+@Serializable
+enum class SourceKind {
+    /** A date in any common notation, inserted as dd.MM.yyyy. */
+    DATE,
+
+    /** The text as it is. */
+    TEXT,
+}
+
+/**
+ * Where a field's value comes from: a region of the document. In a template the region is tied to nearby text
+ * ([anchor], e.g. "Datum, Ort"), so it is found again on the next copy of the document.
+ */
+@Serializable
+data class TextSource(
+    val page: Int,
+    val box: TextBox,
+    val kind: SourceKind,
+    val anchor: TemplateAnchor? = null,
+)
 
 /** One continuous stroke: x and y values alternate (x0, y0, x1, y1, …). */
 @Serializable

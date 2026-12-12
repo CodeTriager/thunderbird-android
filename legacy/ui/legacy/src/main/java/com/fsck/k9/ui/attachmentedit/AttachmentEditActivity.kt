@@ -11,7 +11,13 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.text.InputType
 import android.view.ViewGroup
+import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -102,6 +108,15 @@ class AttachmentEditActivity : BaseActivity() {
                             )
                         }
     
+                        viewModel.pendingConfirms.firstOrNull()?.let { confirm ->
+                            SourceConfirmDialog(
+                                confirm = confirm,
+                                fileName = viewModel.attachments[confirm.attachmentIndex].displayName,
+                                onConfirm = { value -> viewModel.confirmSource(confirm, value) },
+                                onSkip = { viewModel.skipConfirm(confirm) },
+                            )
+                        }
+
                         signatureTarget?.let { target ->
                             SignatureSheet(
                                 store = signatureStore,
@@ -147,10 +162,19 @@ class AttachmentEditActivity : BaseActivity() {
 
     private fun onToolSelected(tool: EditTool, target: InsertTarget) {
         when (tool) {
-            EditTool.TEXT -> askForText(initial = "") { text -> insertText(target, text) }
+            EditTool.TEXT -> askForField(current = null) { choice ->
+                when (choice) {
+                    is FieldChoice.Fixed -> insertText(target, choice.text)
+                    FieldChoice.Today -> insertText(target, today(), isDate = true)
+                    is FieldChoice.FromDocument -> {
+                        insertText(target, TemplateMatcher.placeholder(choice.kind))
+                        viewModel.selectedElementId?.let { viewModel.startSourcePick(it, choice.kind) }
+                    }
+                }
+            }
             EditTool.DATE -> insertText(
                 target,
-                SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date()),
+                today(),
                 isDate = true,
             )
             EditTool.SIGNATURE -> signatureTarget = target
@@ -197,13 +221,92 @@ class AttachmentEditActivity : BaseActivity() {
     private fun editText(element: PageElement) {
         val content = element.content as? ElementContent.Text ?: return
         val pageAspect = viewModel.pageAspect(element.page)
-        askForText(initial = content.text) { text ->
-            viewModel.replaceContent(
-                id = element.id,
-                content = content.copy(text = text),
-                width = textWidth(text, element.height, pageAspect),
-            )
+        fun update(newContent: ElementContent.Text) = viewModel.replaceContent(
+            id = element.id,
+            content = newContent,
+            width = textWidth(newContent.text, element.height, pageAspect),
+        )
+        askForField(current = content) { choice ->
+            when (choice) {
+                is FieldChoice.Fixed -> update(content.copy(text = choice.text, isDate = false, source = null))
+                FieldChoice.Today -> update(content.copy(text = today(), isDate = true, source = null))
+                is FieldChoice.FromDocument -> viewModel.startSourcePick(element.id, choice.kind)
+            }
         }
+    }
+
+    private fun today(): String = SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY).format(Date())
+
+    /** What a text field contains. */
+    private sealed interface FieldChoice {
+        data class Fixed(val text: String) : FieldChoice
+        data object Today : FieldChoice
+        data class FromDocument(val kind: SourceKind) : FieldChoice
+    }
+
+    /** Text dialog with the field type: fixed text, today's date, or a date/text taken from the document. */
+    @Suppress("LongMethod")
+    private fun askForField(current: ElementContent.Text?, onResult: (FieldChoice) -> Unit) {
+        val density = resources.displayMetrics.density
+        val padding = (density * DIALOG_PADDING_DP).toInt()
+        val input = TextInputEditText(this).apply {
+            setText(if (current?.source == null && current?.isDate != true) current?.text.orEmpty() else "")
+            setSelection(text?.length ?: 0)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        val inputLayout = TextInputLayout(this).apply {
+            hint = getString(R.string.attachment_edit_text_hint)
+            addView(input)
+        }
+        val options = listOf(
+            R.string.attachment_edit_field_fixed,
+            R.string.attachment_edit_field_today,
+            R.string.attachment_edit_field_doc_date,
+            R.string.attachment_edit_field_doc_text,
+        )
+        val group = RadioGroup(this)
+        val buttons = options.map { label ->
+            RadioButton(this).apply {
+                id = View.generateViewId()
+                text = getString(label)
+                group.addView(this)
+            }
+        }
+        val initial = when {
+            current?.source?.kind == SourceKind.DATE -> 2
+            current?.source?.kind == SourceKind.TEXT -> 3
+            current?.isDate == true -> 1
+            else -> 0
+        }
+        group.setOnCheckedChangeListener { _, checkedId -> inputLayout.isEnabled = checkedId == buttons[0].id }
+        group.check(buttons[initial].id)
+        inputLayout.isEnabled = initial == 0
+        val hint = TextView(this).apply {
+            text = getString(R.string.attachment_edit_field_doc_info)
+            setPadding(0, padding / 3, 0, 0)
+            alpha = 0.7f
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padding, padding / 2, padding, 0)
+            addView(inputLayout, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(group)
+            addView(hint)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.attachment_edit_text_title)
+            .setView(ScrollView(this).apply { addView(container) })
+            .setPositiveButton(R.string.attachment_edit_text_ok) { _, _ ->
+                when (buttons.indexOfFirst { it.id == group.checkedRadioButtonId }) {
+                    0 -> input.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { onResult(FieldChoice.Fixed(it)) }
+                    1 -> onResult(FieldChoice.Today)
+                    2 -> onResult(FieldChoice.FromDocument(SourceKind.DATE))
+                    3 -> onResult(FieldChoice.FromDocument(SourceKind.TEXT))
+                }
+            }
+            .setNegativeButton(R.string.attachment_edit_discard_cancel, null)
+            .show()
+        if (initial == 0) input.requestFocus()
     }
 
     /** Width relative to the page so the text keeps its natural proportions at the given relative height. */

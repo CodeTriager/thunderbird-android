@@ -25,7 +25,12 @@ data class TextBox(val left: Float, val top: Float, val right: Float, val bottom
 }
 
 @Serializable
-data class TextWord(val text: String, val box: TextBox)
+data class TextWord(
+    val text: String,
+    val box: TextBox,
+    /** OCR confidence 0..100; text from a PDF's text layer is certain. */
+    val confidence: Float = 100f,
+)
 
 /** One line of text on a page, word by word, with positions. */
 @Serializable
@@ -164,6 +169,7 @@ private class TesseractRecognizer(private val context: Context) : TextRecognizer
                         words += TextWord(
                             text,
                             TextBox(rect.left / width, rect.top / height, rect.right / width, rect.bottom / height),
+                            iterator.confidence(TessBaseAPI.PageIteratorLevel.RIL_WORD),
                         )
                     }
                 } while (iterator.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))

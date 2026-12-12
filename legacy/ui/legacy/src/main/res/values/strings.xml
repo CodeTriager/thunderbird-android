@@ -1334,4 +1334,19 @@ You can keep this message and use it as a backup for your secret key. If you wan
     </plurals>
     <string name="attachment_edit_template_saved_no_text">Template \"%1$s\" saved, but no text was found in the document. It can\'t be recognized automatically.</string>
     <string name="attachment_edit_template_save_failed">The template could not be saved.</string>
+    <string name="attachment_edit_field_fixed">Fixed text</string>
+    <string name="attachment_edit_field_today">Today\'s date</string>
+    <string name="attachment_edit_field_doc_date">Date from the document</string>
+    <string name="attachment_edit_field_doc_text">Text from the document</string>
+    <string name="attachment_edit_field_doc_info">\"From the document\": you then tap the place in the document (or frame it). Saved as a template, the value is read again on every new copy.</string>
+    <string name="attachment_edit_source_pick_date">Tap the date in the document or drag a frame around it</string>
+    <string name="attachment_edit_source_pick_text">Tap the text in the document or drag a frame around it</string>
+    <string name="attachment_edit_source_confirm_date">Check date</string>
+    <string name="attachment_edit_source_confirm_text">Check text</string>
+    <string name="attachment_edit_source_confirm_info">This could not be read reliably in %1$s (e.g. handwriting). Please check or type it.</string>
+    <string name="attachment_edit_source_date_hint">Date, e.g. 17.9.26</string>
+    <string name="attachment_edit_source_date_preview">Will be inserted as %1$s</string>
+    <string name="attachment_edit_source_date_invalid">Not a valid date yet</string>
+    <string name="attachment_edit_source_skip">Later</string>
+    <string name="attachment_edit_source_apply">Insert</string>
 </resources>

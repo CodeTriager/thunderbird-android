@@ -60,6 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import com.fsck.k9.ui.R
 import kotlin.math.max
 import kotlin.math.min
@@ -293,6 +295,12 @@ private fun PageView(
         }
         bitmap?.let { Image(bitmap = it.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize()) }
 
+        val selected = viewModel.elementsOf(attachmentIndex).firstOrNull { it.id == viewModel.selectedElementId }
+        val source = (selected?.content as? ElementContent.Text)?.source
+        if (source != null && source.page == page && viewModel.sourcePick == null) {
+            SourceHighlight(source.box)
+        }
+
         val pageElements = viewModel.elementsOf(attachmentIndex).filter { it.page == page }
         for (element in pageElements) {
             key(element.id) {
@@ -305,6 +313,79 @@ private fun PageView(
                     onEditText = onEditText,
                 )
             }
+        }
+
+        if (viewModel.sourcePick != null) {
+            PickOverlay(viewModel, page, pageWidth, pageHeight)
+        }
+    }
+}
+
+/** Marks where the selected field takes its value from. */
+@Composable
+private fun SourceHighlight(box: TextBox) {
+    val color = BoltTheme.colors.tertiary
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val topLeft = Offset(box.left * size.width, box.top * size.height)
+        val boxSize = Size(box.width * size.width, box.height * size.height)
+        drawRect(color.copy(alpha = 0.15f), topLeft, boxSize)
+        drawRect(
+            color,
+            topLeft,
+            boxSize,
+            style = Stroke(
+                width = 2.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+            ),
+        )
+    }
+}
+
+/** While choosing a field's source: tap on the value, or drag a frame around it (e.g. handwriting). */
+@Composable
+private fun PickOverlay(viewModel: AttachmentEditViewModel, page: Int, pageWidth: Float, pageHeight: Float) {
+    var start by remember { mutableStateOf<Offset?>(null) }
+    var end by remember { mutableStateOf<Offset?>(null) }
+    val color = BoltTheme.colors.primary
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(color.copy(alpha = 0.05f))
+            .pointerInput(page, pageWidth, pageHeight) {
+                detectTapGestures { offset ->
+                    viewModel.pickSource(page, offset.x / pageWidth, offset.y / pageHeight, area = null)
+                }
+            }
+            .pointerInput(page, pageWidth, pageHeight) {
+                detectDragGestures(
+                    onDragStart = { start = it; end = it },
+                    onDrag = { change, _ -> end = change.position },
+                    onDragCancel = { start = null; end = null },
+                    onDragEnd = {
+                        val a = start
+                        val b = end
+                        start = null
+                        end = null
+                        if (a != null && b != null) {
+                            val area = TextBox(
+                                (min(a.x, b.x) / pageWidth).coerceIn(0f, 1f),
+                                (min(a.y, b.y) / pageHeight).coerceIn(0f, 1f),
+                                (max(a.x, b.x) / pageWidth).coerceIn(0f, 1f),
+                                (max(a.y, b.y) / pageHeight).coerceIn(0f, 1f),
+                            )
+                            viewModel.pickSource(page, area.left, area.top, area)
+                        }
+                    },
+                )
+            },
+    ) {
+        val a = start
+        val b = end
+        if (a != null && b != null) {
+            val topLeft = Offset(min(a.x, b.x), min(a.y, b.y))
+            val frame = Size(kotlin.math.abs(a.x - b.x), kotlin.math.abs(a.y - b.y))
+            drawRect(color.copy(alpha = 0.18f), topLeft, frame)
+            drawRect(color, topLeft, frame, style = Stroke(width = 2.dp.toPx()))
         }
     }
 }

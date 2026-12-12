@@ -1,6 +1,7 @@
 package com.fsck.k9.ui.attachmentedit
 
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -36,6 +37,18 @@ internal class AttachmentEditViewModel(application: Application) : AndroidViewMo
 
     /** What saving a template achieved: how many fields were tied to nearby text, and whether text was found. */
     data class SavedTemplate(val name: String, val fieldCount: Int, val anchoredCount: Int, val hasText: Boolean)
+
+    /** The user is choosing where in the document a field takes its value from. */
+    data class SourcePick(val elementId: Long, val kind: SourceKind)
+
+    /** A value read from the document that the user should check (handwriting, unclear scan). */
+    data class SourceConfirm(
+        val attachmentIndex: Int,
+        val elementId: Long,
+        val kind: SourceKind,
+        val guess: String,
+        val crop: Bitmap?,
+    )
 
     data class Exported(val attachmentIndex: Int, val file: AttachmentExporter.ExportedFile, val edited: Boolean)
 
@@ -85,6 +98,10 @@ internal class AttachmentEditViewModel(application: Application) : AndroidViewMo
     var isSavingTemplate by mutableStateOf(false)
         private set
     private val textJobs = mutableMapOf<Int, Deferred<DocumentText>>()
+
+    var sourcePick by mutableStateOf<SourcePick?>(null)
+        private set
+    val pendingConfirms = mutableStateListOf<SourceConfirm>()
 
     val currentAttachmentIndex: Int
         get() = editingOrder.getOrElse(currentPosition) { 0 }
@@ -274,6 +291,9 @@ internal class AttachmentEditViewModel(application: Application) : AndroidViewMo
                 )
             }
             elements[index] = elementsOf(index) + newElements
+            fields.zip(newElements).filter { it.first.needsConfirm }.forEach { (_, element) ->
+                requestConfirm(index, element)
+            }
             appliedTemplates[index] = AppliedTemplate(
                 name = template.name,
                 elementIds = newElements.map { it.id }.toSet(),
@@ -281,6 +301,104 @@ internal class AttachmentEditViewModel(application: Application) : AndroidViewMo
             )
         }
     }
+
+    // region values from the document
+
+    fun startSourcePick(elementId: Long, kind: SourceKind) {
+        selectedElementId = elementId
+        sourcePick = SourcePick(elementId, kind)
+    }
+
+    fun cancelSourcePick() {
+        sourcePick = null
+    }
+
+    /**
+     * The user tapped ([area] null) or framed ([area]) the value on [page]. Reads it, fills the field and asks for
+     * confirmation if it could not be read reliably.
+     */
+    fun pickSource(page: Int, x: Float, y: Float, area: TextBox?) {
+        val pick = sourcePick ?: return
+        sourcePick = null
+        val index = currentAttachmentIndex
+        viewModelScope.launch {
+            val text = runCatching { documentText(index).await() }.getOrElse { DocumentText(emptyList(), false) }
+            val region = area
+                ?: FieldSources.pickAt(text, page, x, y, pick.kind)
+                ?: TextBox(
+                    (x - DEFAULT_PICK_WIDTH / 2).coerceAtLeast(0f),
+                    (y - DEFAULT_PICK_HEIGHT / 2).coerceAtLeast(0f),
+                    (x + DEFAULT_PICK_WIDTH / 2).coerceAtMost(1f),
+                    (y + DEFAULT_PICK_HEIGHT / 2).coerceAtMost(1f),
+                )
+            val reading = FieldSources.read(text, page, region, pick.kind)
+            val element = elementsOf(index).firstOrNull { it.id == pick.elementId } ?: return@launch
+            val content = element.content as? ElementContent.Text ?: return@launch
+            pushUndo(index)
+            setFieldText(
+                index,
+                element,
+                content.copy(
+                    text = reading.value ?: TemplateMatcher.placeholder(pick.kind),
+                    isDate = false,
+                    source = TextSource(page, region, pick.kind),
+                ),
+            )
+            if (reading.needsConfirm) requestConfirm(index, elementsOf(index).first { it.id == element.id })
+        }
+    }
+
+    /** The user checked or typed the value of a field read from the document. */
+    fun confirmSource(confirm: SourceConfirm, input: String) {
+        pendingConfirms.remove(confirm)
+        val element = elementsOf(confirm.attachmentIndex).firstOrNull { it.id == confirm.elementId } ?: return
+        val content = element.content as? ElementContent.Text ?: return
+        val value = when (confirm.kind) {
+            SourceKind.DATE -> DateParser.parseInput(input) ?: input.trim()
+            SourceKind.TEXT -> input.trim()
+        }
+        if (value.isEmpty()) return
+        pushUndo(confirm.attachmentIndex)
+        setFieldText(confirm.attachmentIndex, element, content.copy(text = value))
+    }
+
+    fun skipConfirm(confirm: SourceConfirm) {
+        pendingConfirms.remove(confirm)
+    }
+
+    private fun setFieldText(index: Int, element: PageElement, content: ElementContent.Text) {
+        val aspect = readyRenderer(index)?.aspectRatio(element.page) ?: 1f
+        val width = (element.height * ElementPainter.textAspectRatio(content.text) / aspect).coerceIn(0.03f, 1f)
+        elements[index] = elementsOf(index).map {
+            if (it.id == element.id) it.copy(content = content, width = width, x = it.x.coerceAtMost(1f - width)) else it
+        }
+    }
+
+    private fun requestConfirm(index: Int, element: PageElement) {
+        val content = element.content as? ElementContent.Text ?: return
+        val source = content.source ?: return
+        viewModelScope.launch {
+            val crop = runCatching { cropOf(index, source.page, source.box) }.getOrNull()
+            val guess = if (content.text == TemplateMatcher.placeholder(source.kind)) "" else content.text
+            pendingConfirms += SourceConfirm(index, element.id, source.kind, guess, crop)
+        }
+    }
+
+    /** The source region, a bit enlarged, so the user can read what is written there. */
+    private suspend fun cropOf(index: Int, page: Int, box: TextBox): Bitmap? {
+        val renderer = readyRenderer(index) ?: return null
+        val bitmap = withContext(EditDispatchers.render) { renderer.render(page, CROP_RENDER_WIDTH) }
+        val padX = maxOf(box.width * 0.4f, 0.03f)
+        val padY = box.height * 1.2f + 0.02f
+        val left = ((box.left - padX).coerceIn(0f, 1f) * bitmap.width).toInt()
+        val top = ((box.top - padY).coerceIn(0f, 1f) * bitmap.height).toInt()
+        val right = ((box.right + padX).coerceIn(0f, 1f) * bitmap.width).toInt()
+        val bottom = ((box.bottom + padY).coerceIn(0f, 1f) * bitmap.height).toInt()
+        if (right - left < 2 || bottom - top < 2) return null
+        return Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+    }
+
+    // endregion
 
     /** Removes the fields a recognized template inserted. */
     fun removeAppliedTemplate(index: Int) {
@@ -418,5 +536,8 @@ internal class AttachmentEditViewModel(application: Application) : AndroidViewMo
 
     private companion object {
         const val MAX_UNDO = 50
+        const val DEFAULT_PICK_WIDTH = 0.22f
+        const val DEFAULT_PICK_HEIGHT = 0.035f
+        const val CROP_RENDER_WIDTH = 1600
     }
 }

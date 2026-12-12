@@ -59,6 +59,8 @@ data class PlacedField(
     val height: Float,
     val content: ElementContent,
     val anchored: Boolean,
+    /** The value was read from the document but could not be read reliably (e.g. handwriting): ask the user. */
+    val needsConfirm: Boolean = false,
 )
 
 /** Templates are kept in a private file of the app, on this device only. */
@@ -104,6 +106,9 @@ object TemplateMatcher {
     private const val MAX_ANCHOR_WORDS = 4
     private const val OTHER_PAGE_PENALTY = 0.08f
 
+    /** OCR words below this confidence (often handwriting or stamps) are not used to recognize a document. */
+    private const val MIN_ANCHOR_CONFIDENCE = 60f
+
     /** A horizontal gap wider than this many line heights separates two columns. */
     private const val COLUMN_GAP = 2.5f
 
@@ -115,21 +120,40 @@ object TemplateMatcher {
         text: DocumentText,
         pageAspects: List<Float>,
     ): DocumentTemplate {
-        val fingerprint = text.lines
+        // Values that change from copy to copy (what fields read from the document) must not become anchors.
+        val sources = elements.mapNotNull { ((it.content as? ElementContent.Text)?.source) }
+        fun isVariable(page: Int, word: TextWord) =
+            word.confidence < MIN_ANCHOR_CONFIDENCE ||
+                sources.any { it.page == page && overlaps(it.box, word.box) }
+        val reliableLines = text.lines.map { line ->
+            line.copy(words = line.words.filterNot { isVariable(line.page, it) })
+        }.filter { it.words.isNotEmpty() }
+
+        val fingerprint = reliableLines
             .map { normalize(it.text) }
             .filter { it.length >= MIN_FINGERPRINT_CHARS && it.any(Char::isLetter) }
             .distinct()
             .sortedByDescending { it.length.coerceAtMost(40) }
             .take(FINGERPRINT_LINES)
         val fields = elements.map { element ->
+            val pageLines = reliableLines.filter { it.page == element.page }
+            val box = TextBox(element.x, element.y, element.x + element.width, element.y + element.height)
+            val content = element.content.let { c ->
+                val source = (c as? ElementContent.Text)?.source
+                if (c is ElementContent.Text && source != null) {
+                    c.copy(source = source.copy(anchor = anchorFor(source.box, reliableLines.filter { it.page == source.page })))
+                } else {
+                    c
+                }
+            }
             TemplateField(
                 page = element.page,
                 x = element.x,
                 y = element.y,
                 width = element.width,
                 height = element.height,
-                content = element.content,
-                anchor = findAnchor(element, text.lines.filter { it.page == element.page }),
+                content = content,
+                anchor = anchorFor(box, pageLines),
             )
         }
         return DocumentTemplate(
@@ -142,9 +166,8 @@ object TemplateMatcher {
         )
     }
 
-    /** The words closest to the element (labels are usually just below, above or left of a field). */
-    private fun findAnchor(element: PageElement, lines: List<TextLine>): TemplateAnchor? {
-        val elementBox = TextBox(element.x, element.y, element.x + element.width, element.y + element.height)
+    /** The words closest to a box (labels are usually just below, above or left of a field). */
+    private fun anchorFor(target: TextBox, lines: List<TextLine>): TemplateAnchor? {
         var best: Pair<List<TextWord>, Float>? = null
         for (segment in lines.flatMap { segments(it.words) }) {
             val windows = windowsOf(segment, MAX_ANCHOR_WORDS)
@@ -153,7 +176,7 @@ object TemplateMatcher {
                 if (normalized.count(Char::isLetter) < 3) continue
                 val box = window.map { it.box }.reduce(TextBox::union)
                 // Prefer longer, more distinctive anchors a little.
-                val distance = gap(elementBox, box) - normalized.length.coerceAtMost(24) * 0.0004f
+                val distance = gap(target, box) - normalized.length.coerceAtMost(24) * 0.0004f
                 if (best == null || distance < best.second) best = window to distance
             }
         }
@@ -163,10 +186,13 @@ object TemplateMatcher {
             text = normalize(words.joinToString(" ") { it.text }),
             wordCount = words.size,
             box = box,
-            dx = element.x - box.left,
-            dy = element.y - box.top,
+            dx = target.left - box.left,
+            dy = target.top - box.top,
         )
     }
+
+    private fun overlaps(a: TextBox, b: TextBox): Boolean =
+        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
     // endregion
 
@@ -224,32 +250,78 @@ object TemplateMatcher {
     ): List<PlacedField> {
         val dateFormat = SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY)
         return template.fields.mapNotNull { field ->
+            var needsConfirm = false
             val content = when (val c = field.content) {
-                is ElementContent.Text -> if (c.isDate) c.copy(text = dateFormat.format(today)) else c
+                is ElementContent.Text -> when {
+                    c.source != null -> {
+                        val source = c.source
+                        val sourceBox = place(template, source.anchor, source.page, source.box, text, pageAspects)
+                        if (sourceBox == null) {
+                            needsConfirm = true
+                            c.copy(text = placeholder(source.kind))
+                        } else {
+                            val reading = FieldSources.read(text, sourceBox.first, sourceBox.second, source.kind)
+                            needsConfirm = reading.needsConfirm
+                            c.copy(
+                                text = reading.value ?: placeholder(source.kind),
+                                source = source.copy(page = sourceBox.first, box = sourceBox.second),
+                            )
+                        }
+                    }
+                    c.isDate -> c.copy(text = dateFormat.format(today))
+                    else -> c
+                }
                 else -> c
             }
-            val located = field.anchor?.let { locate(it, field.page, text) }
-            if (located != null) {
-                val (page, box) = located
-                val oldAspect = template.pageAspects.getOrElse(field.page) { 1f }
-                val newAspect = pageAspects.getOrElse(page) { oldAspect }
-                val scaleX = (box.width / field.anchor.box.width).coerceIn(0.5f, 2f)
-                val scaleY = scaleX * newAspect / oldAspect
-                PlacedField(
-                    page = page,
-                    x = box.left + field.anchor.dx * scaleX,
-                    y = box.top + field.anchor.dy * scaleY,
-                    width = field.width * scaleX,
-                    height = field.height * scaleY,
+            val fieldBox = TextBox(field.x, field.y, field.x + field.width, field.y + field.height)
+            val placed = place(template, field.anchor, field.page, fieldBox, text, pageAspects)
+            when {
+                placed != null -> PlacedField(
+                    page = placed.first,
+                    x = placed.second.left,
+                    y = placed.second.top,
+                    width = placed.second.width,
+                    height = placed.second.height,
                     content = content,
                     anchored = true,
+                    needsConfirm = needsConfirm,
                 )
-            } else if (field.page < pageAspects.size) {
-                PlacedField(field.page, field.x, field.y, field.width, field.height, content, anchored = false)
-            } else {
-                null
+                field.page < pageAspects.size -> PlacedField(
+                    page = field.page,
+                    x = field.x,
+                    y = field.y,
+                    width = field.width,
+                    height = field.height,
+                    content = content,
+                    anchored = false,
+                    needsConfirm = needsConfirm,
+                )
+                else -> null
             }
         }
+    }
+
+    fun placeholder(kind: SourceKind): String = if (kind == SourceKind.DATE) "__.__.____" else "…"
+
+    /** Where a box of the template lands on the new document, following its anchor text. */
+    @Suppress("LongParameterList")
+    private fun place(
+        template: DocumentTemplate,
+        anchor: TemplateAnchor?,
+        page: Int,
+        box: TextBox,
+        text: DocumentText,
+        pageAspects: List<Float>,
+    ): Pair<Int, TextBox>? {
+        anchor ?: return null
+        val (newPage, anchorBox) = locate(anchor, page, text) ?: return null
+        val oldAspect = template.pageAspects.getOrElse(page) { 1f }
+        val newAspect = pageAspects.getOrElse(newPage) { oldAspect }
+        val scaleX = (anchorBox.width / anchor.box.width).coerceIn(0.5f, 2f)
+        val scaleY = scaleX * newAspect / oldAspect
+        val left = anchorBox.left + anchor.dx * scaleX
+        val top = anchorBox.top + anchor.dy * scaleY
+        return newPage to TextBox(left, top, left + box.width * scaleX, top + box.height * scaleY)
     }
 
     private fun locate(anchor: TemplateAnchor, preferredPage: Int, text: DocumentText): Pair<Int, TextBox>? {
@@ -319,6 +391,10 @@ object TemplateMatcher {
      * Splits a line where words are far apart: OCR often joins labels of neighbouring columns ("Ort, Datum" and
      * "Unterschrift") into one line, but an anchor should not span both.
      */
+    /** The column segment of [words] that contains [word]. */
+    fun segmentOf(words: List<TextWord>, word: TextWord): List<TextWord> =
+        segments(words).firstOrNull { word in it } ?: listOf(word)
+
     private fun segments(words: List<TextWord>): List<List<TextWord>> {
         if (words.size < 2) return listOf(words)
         val result = mutableListOf<List<TextWord>>()

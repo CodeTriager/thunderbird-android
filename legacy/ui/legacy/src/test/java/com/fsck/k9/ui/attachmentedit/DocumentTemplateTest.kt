@@ -97,6 +97,44 @@ internal class DocumentTemplateTest : ComposeTest() {
     }
 
     @Test
+    fun dateFromDocument_isCopiedToOtherField() {
+        val original = readImage(drawForm(ORIGINAL, signedDate = "17.09.2026"))
+        val template = TemplateMatcher.createTemplate(
+            "Aufnahmeantrag",
+            listOf(copiedDateField(ORIGINAL, "17.09.2026")),
+            original,
+            listOf(ASPECT),
+        )
+        assertThat(template.fields.single().content.source()?.anchor?.text).isEqualTo("ort datum")
+
+        val scan = readImage(drawForm(SCAN, noisy = true, signedDate = "3.10.26"))
+        val match = TemplateMatcher.findMatch(listOf(template), scan)
+        assertThat(match).isNotNull()
+        val placed = TemplateMatcher.apply(match!!.template, scan, listOf(ASPECT)).single()
+
+        assertThat((placed.content as ElementContent.Text).text).isEqualTo("03.10.2026")
+        assertThat(placed.needsConfirm).isEqualTo(false)
+        assertPlacedLike(listOf(placed), listOf(copiedDateField(SCAN, "")), checkWidth = false)
+    }
+
+    @Test
+    fun unreadableDate_asksTheUser() {
+        val original = readImage(drawForm(ORIGINAL, signedDate = "17.09.2026"))
+        val template = TemplateMatcher.createTemplate(
+            "Aufnahmeantrag",
+            listOf(copiedDateField(ORIGINAL, "17.09.2026")),
+            original,
+            listOf(ASPECT),
+        )
+
+        val scan = readImage(drawForm(SCAN, noisy = true, scribbledDate = true))
+        val placed = TemplateMatcher.apply(template, scan, listOf(ASPECT)).single()
+
+        assertThat(placed.needsConfirm).isTrue()
+        assertThat((placed.content as ElementContent.Text).text).isEqualTo("__.__.____")
+    }
+
+    @Test
     fun otherForm_isNotRecognized() {
         val original = readImage(drawForm(ORIGINAL))
         val template = TemplateMatcher.createTemplate("Aufnahmeantrag", fieldsFor(ORIGINAL), original, listOf(ASPECT))
@@ -131,6 +169,39 @@ internal class DocumentTemplateTest : ComposeTest() {
     }
 
     @Test
+    fun unreadableDate_showsConfirmDialog() {
+        val learned = readImage(drawForm(ORIGINAL, signedDate = "17.09.2026"))
+        TemplateStore(app).save(
+            TemplateMatcher.createTemplate(
+                "Aufnahmeantrag",
+                fieldsFor(ORIGINAL).drop(1).take(1) + copiedDateField(ORIGINAL, "17.09.2026"),
+                learned,
+                listOf(ASPECT),
+            ),
+        )
+        val scanFile = File(app.cacheDir, "Scan_handschrift.png")
+            .apply { writePng(drawForm(SCAN, noisy = true, scribbledDate = true)) }
+        val viewModel = AttachmentEditViewModel(app).apply {
+            initialize(listOf(EditableAttachment(Uri.fromFile(scanFile), scanFile.name, "image/png")), startIndex = 0)
+        }
+        composeTestRule.waitUntil(30_000) { viewModel.pendingConfirms.isNotEmpty() }
+        val confirm = viewModel.pendingConfirms.first()
+        assertThat(confirm.crop).isNotNull()
+
+        composeTestRule.setContent {
+            ThunderbirdBoltTheme(darkTheme = false) {
+                SourceConfirmDialog(confirm, scanFile.name, onConfirm = {}, onSkip = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+        write(composeTestRule.onNode(isDialog()).captureToImage().asAndroidBitmap(), "attachment_edit_6_confirm.png")
+
+        viewModel.confirmSource(confirm, "17.9.26")
+        val field = viewModel.elementsOf(0).first { (it.content as? ElementContent.Text)?.source != null }
+        assertThat((field.content as ElementContent.Text).text).isEqualTo("17.09.2026")
+    }
+
+    @Test
     fun signatureSheet_darkMode() {
         val store = SignatureStore(app)
         store.save(SignatureStore.Slot.SIGNATURE, StoredSignature(sampleSignature(), 3.2f))
@@ -147,7 +218,12 @@ internal class DocumentTemplateTest : ComposeTest() {
     /** Where the form is drawn on the page: offset in pixels and scale (a scan is shifted and a bit smaller). */
     private data class Layout(val dx: Float, val dy: Float, val scale: Float)
 
-    private fun drawForm(layout: Layout, noisy: Boolean = false): Bitmap {
+    private fun drawForm(
+        layout: Layout,
+        noisy: Boolean = false,
+        signedDate: String? = null,
+        scribbledDate: Boolean = false,
+    ): Bitmap {
         val bitmap = Bitmap.createBitmap(PAGE_W, PAGE_H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(if (noisy) 0xFFF3F0E8.toInt() else Color.WHITE)
@@ -172,6 +248,20 @@ internal class DocumentTemplateTest : ComposeTest() {
         canvas.drawText("Ort, Datum", 110f, 1456f, paint(24f))
         canvas.drawLine(620f, 1420f, 1130f, 1420f, line)
         canvas.drawText("Unterschrift Antragsteller/in", 620f, 1456f, paint(24f))
+        if (signedDate != null) canvas.drawText(signedDate, 135f, 1405f, paint(34f))
+        if (scribbledDate) {
+            val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 4f; style = Paint.Style.STROKE; color = 0xFF333333.toInt() }
+            val path = android.graphics.Path().apply {
+                moveTo(140f, 1405f); cubicTo(160f, 1350f, 175f, 1410f, 190f, 1370f); cubicTo(210f, 1330f, 230f, 1415f, 250f, 1380f)
+                moveTo(270f, 1405f); cubicTo(300f, 1360f, 320f, 1400f, 340f, 1365f)
+            }
+            canvas.drawPath(path, pen)
+        }
+        canvas.drawText("Bearbeitungsvermerk des Verbands", 110f, 1560f, paint(30f, bold = true))
+        canvas.drawLine(110f, 1640f, 520f, 1640f, line)
+        canvas.drawText("Datum", 110f, 1676f, paint(24f))
+        canvas.drawLine(620f, 1640f, 1130f, 1640f, line)
+        canvas.drawText("Unterschrift Verband", 620f, 1676f, paint(24f))
         return bitmap
     }
 
@@ -251,13 +341,34 @@ internal class DocumentTemplateTest : ComposeTest() {
         )
     }
 
-    private fun assertPlacedLike(placed: List<PlacedField>, expected: List<PageElement>) {
+    /** A field at "Datum" in the lower section that copies the date written at "Ort, Datum". */
+    private fun copiedDateField(layout: Layout, value: String): PageElement {
+        fun x(v: Float) = (layout.dx + v * layout.scale) / PAGE_W
+        fun y(v: Float) = (layout.dy + v * layout.scale) / PAGE_H
+        return PageElement(
+            id = 10,
+            page = 0,
+            x = x(120f),
+            y = y(1596f),
+            width = 300f * layout.scale / PAGE_W,
+            height = 38f * layout.scale / PAGE_H,
+            content = ElementContent.Text(
+                value,
+                INK,
+                source = TextSource(0, TextBox(x(130f), y(1372f), x(330f), y(1412f)), SourceKind.DATE),
+            ),
+        )
+    }
+
+    private fun ElementContent.source() = (this as? ElementContent.Text)?.source
+
+    private fun assertPlacedLike(placed: List<PlacedField>, expected: List<PageElement>, checkWidth: Boolean = true) {
         assertThat(placed.size).isEqualTo(expected.size)
         placed.zip(expected).forEach { (actual, want) ->
             val message = "field ${want.id}: placed at (${actual.x}, ${actual.y}), expected (${want.x}, ${want.y})"
             assertThat(actual.anchored, message).isTrue()
             assertThat(abs(actual.x - want.x) < TOLERANCE && abs(actual.y - want.y) < TOLERANCE, message).isTrue()
-            assertThat(abs(actual.width - want.width) < want.width * 0.15f, message).isTrue()
+            if (checkWidth) assertThat(abs(actual.width - want.width) < want.width * 0.15f, message).isTrue()
         }
     }
 
@@ -295,7 +406,7 @@ internal class DocumentTemplateTest : ComposeTest() {
                 val left = c[6].toFloat()
                 val top = c[7].toFloat()
                 val box = TextBox(left / width, top / height, (left + c[8].toFloat()) / width, (top + c[9].toFloat()) / height)
-                words.getOrPut("${c[2]}-${c[3]}-${c[4]}") { mutableListOf() } += TextWord(text, box)
+                words.getOrPut("${c[2]}-${c[3]}-${c[4]}") { mutableListOf() } += TextWord(text, box, c[10].toFloat())
             }
             return words.values.map { TextLine(page, it) }
         }
