@@ -167,6 +167,8 @@ internal fun EditorScreen(
             }
         }
 
+        TemplateBanner(viewModel, index)
+
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (document) {
                 null, AttachmentEditViewModel.DocumentState.Loading -> {

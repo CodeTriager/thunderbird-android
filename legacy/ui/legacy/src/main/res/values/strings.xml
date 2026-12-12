@@ -1307,4 +1307,31 @@ You can keep this message and use it as a backup for your secret key. If you wan
     </plurals>
     <string name="attachment_edit_save_failed">Some files could not be saved.</string>
     <string name="attachment_edit_preparing">Loading attachments…</string>
+    <string name="attachment_edit_template_reading">Reading document to find a template…</string>
+    <string name="attachment_edit_template_recognized">Template \"%1$s\" recognized</string>
+    <plurals name="attachment_edit_template_fields">
+        <item quantity="one">%d field inserted, move it if needed</item>
+        <item quantity="other">%d fields inserted, move them if needed</item>
+    </plurals>
+    <string name="attachment_edit_template_remove">Remove</string>
+    <string name="attachment_edit_template_ok">OK</string>
+    <string name="attachment_edit_template_save">Save as template</string>
+    <string name="attachment_edit_template_saved_as">Saved as template \"%1$s\"</string>
+    <string name="attachment_edit_template_info">Templates recognize the document next time, also as a scan or photo, and place the fields automatically.</string>
+    <plurals name="attachment_edit_template_manage">
+        <item quantity="one">Manage templates (%d)</item>
+        <item quantity="other">Manage templates (%d)</item>
+    </plurals>
+    <string name="attachment_edit_template_manage_title">Templates</string>
+    <string name="attachment_edit_template_delete_title">Delete \"%1$s\"?</string>
+    <string name="attachment_edit_template_delete_message">The template will no longer be recognized. Documents you already edited stay as they are.</string>
+    <string name="attachment_edit_template_delete">Delete</string>
+    <string name="attachment_edit_template_name_title">Name the template</string>
+    <string name="attachment_edit_template_name_hint">e.g. membership application</string>
+    <plurals name="attachment_edit_template_saved">
+        <item quantity="one">Template \"%1$s\" saved: %2$d of %3$d fields tied to nearby text</item>
+        <item quantity="other">Template \"%1$s\" saved: %2$d of %3$d fields tied to nearby text</item>
+    </plurals>
+    <string name="attachment_edit_template_saved_no_text">Template \"%1$s\" saved, but no text was found in the document. It can\'t be recognized automatically.</string>
+    <string name="attachment_edit_template_save_failed">The template could not be saved.</string>
 </resources>

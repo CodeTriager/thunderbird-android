@@ -209,6 +209,7 @@ com.fleeksoft.io:io-core:0.0.8
 com.fleeksoft.ksoup:ksoup-android:0.2.6
 com.fleeksoft.ksoup:ksoup:0.2.6
 com.github.ByteHamster:SearchPreference:2.7.3
+com.github.adaptech-cz.Tesseract4Android:tesseract4android:4.9.0
 com.github.bumptech.glide:annotations:4.16.0
 com.github.bumptech.glide:disklrucache:4.16.0
 com.github.bumptech.glide:gifdecoder:4.16.0

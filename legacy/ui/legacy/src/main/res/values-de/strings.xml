@@ -1091,4 +1091,31 @@
     </plurals>
     <string name="attachment_edit_save_failed">Einige Dateien konnten nicht gespeichert werden.</string>
     <string name="attachment_edit_preparing">Anhänge werden geladen…</string>
+    <string name="attachment_edit_template_reading">Dokument wird gelesen, Vorlage wird gesucht…</string>
+    <string name="attachment_edit_template_recognized">Vorlage „%1$s“ erkannt</string>
+    <plurals name="attachment_edit_template_fields">
+        <item quantity="one">%d Feld eingesetzt, bei Bedarf verschieben</item>
+        <item quantity="other">%d Felder eingesetzt, bei Bedarf verschieben</item>
+    </plurals>
+    <string name="attachment_edit_template_remove">Entfernen</string>
+    <string name="attachment_edit_template_ok">OK</string>
+    <string name="attachment_edit_template_save">Als Vorlage merken</string>
+    <string name="attachment_edit_template_saved_as">Als Vorlage „%1$s“ gespeichert</string>
+    <string name="attachment_edit_template_info">Vorlagen erkennen das Dokument beim nächsten Mal wieder, auch als Scan oder Foto, und setzen die Felder automatisch ein.</string>
+    <plurals name="attachment_edit_template_manage">
+        <item quantity="one">Vorlagen verwalten (%d)</item>
+        <item quantity="other">Vorlagen verwalten (%d)</item>
+    </plurals>
+    <string name="attachment_edit_template_manage_title">Vorlagen</string>
+    <string name="attachment_edit_template_delete_title">„%1$s“ löschen?</string>
+    <string name="attachment_edit_template_delete_message">Die Vorlage wird nicht mehr erkannt. Bereits bearbeitete Dokumente bleiben unverändert.</string>
+    <string name="attachment_edit_template_delete">Löschen</string>
+    <string name="attachment_edit_template_name_title">Vorlage benennen</string>
+    <string name="attachment_edit_template_name_hint">z. B. Aufnahmeantrag BAK</string>
+    <plurals name="attachment_edit_template_saved">
+        <item quantity="one">Vorlage „%1$s“ gespeichert: %2$d von %3$d Feldern an Text verankert</item>
+        <item quantity="other">Vorlage „%1$s“ gespeichert: %2$d von %3$d Feldern an Text verankert</item>
+    </plurals>
+    <string name="attachment_edit_template_saved_no_text">Vorlage „%1$s“ gespeichert, aber im Dokument wurde kein Text gefunden. Sie kann nicht automatisch erkannt werden.</string>
+    <string name="attachment_edit_template_save_failed">Die Vorlage konnte nicht gespeichert werden.</string>
 </resources>

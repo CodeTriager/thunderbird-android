@@ -17,7 +17,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -39,7 +38,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import net.thunderbird.components.ui.bolt.theme.BoltTheme
+import net.thunderbird.components.ui.bolt.atom.Surface
 import net.thunderbird.core.ui.theme.api.FeatureThemeProvider
 import org.koin.android.ext.android.inject
 
@@ -82,38 +81,37 @@ class AttachmentEditActivity : BaseActivity() {
         setContent {
             themeProvider.WithTheme {
                 BackHandler { handleBack() }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(BoltTheme.colors.surface)
-                        .safeDrawingPadding(),
-                ) {
-                    when (viewModel.stage) {
-                        AttachmentEditViewModel.Stage.SELECT -> SelectScreen(viewModel, onClose = ::confirmClose)
-                        AttachmentEditViewModel.Stage.EDIT -> EditorScreen(
-                            viewModel = viewModel,
-                            onClose = ::confirmClose,
-                            onToolSelected = ::onToolSelected,
-                            onEditText = { element, _ -> editText(element) },
-                        )
-                        AttachmentEditViewModel.Stage.FINISH -> FinishScreen(
-                            viewModel = viewModel,
-                            canReply = canReply,
-                            onReply = { export { files -> openCompose(files, MessageCompose.ACTION_REPLY) } },
-                            onForward = { export { files -> openCompose(files, MessageCompose.ACTION_FORWARD) } },
-                            onSave = { export(::save) },
-                        )
-                    }
-
-                    signatureTarget?.let { target ->
-                        SignatureSheet(
-                            store = signatureStore,
-                            onDismiss = { signatureTarget = null },
-                            onInsert = { signature, color ->
-                                signatureTarget = null
-                                insertSignature(target, signature, color)
-                            },
-                        )
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+                        when (viewModel.stage) {
+                            AttachmentEditViewModel.Stage.SELECT -> SelectScreen(viewModel, onClose = ::confirmClose)
+                            AttachmentEditViewModel.Stage.EDIT -> EditorScreen(
+                                viewModel = viewModel,
+                                onClose = ::confirmClose,
+                                onToolSelected = ::onToolSelected,
+                                onEditText = { element, _ -> editText(element) },
+                            )
+                            AttachmentEditViewModel.Stage.FINISH -> FinishScreen(
+                                viewModel = viewModel,
+                                canReply = canReply,
+                                onReply = { export { files -> openCompose(files, MessageCompose.ACTION_REPLY) } },
+                                onForward = { export { files -> openCompose(files, MessageCompose.ACTION_FORWARD) } },
+                                onSave = { export(::save) },
+                                onSaveTemplate = ::saveTemplate,
+                                onManageTemplates = ::manageTemplates,
+                            )
+                        }
+    
+                        signatureTarget?.let { target ->
+                            SignatureSheet(
+                                store = signatureStore,
+                                onDismiss = { signatureTarget = null },
+                                onInsert = { signature, color ->
+                                    signatureTarget = null
+                                    insertSignature(target, signature, color)
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -150,14 +148,18 @@ class AttachmentEditActivity : BaseActivity() {
     private fun onToolSelected(tool: EditTool, target: InsertTarget) {
         when (tool) {
             EditTool.TEXT -> askForText(initial = "") { text -> insertText(target, text) }
-            EditTool.DATE -> insertText(target, SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date()))
+            EditTool.DATE -> insertText(
+                target,
+                SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date()),
+                isDate = true,
+            )
             EditTool.SIGNATURE -> signatureTarget = target
             EditTool.CHECK -> insertMark(target, ElementContent.CheckMark(INK_COLOR))
             EditTool.CROSS -> insertMark(target, ElementContent.Cross(INK_COLOR))
         }
     }
 
-    private fun insertText(target: InsertTarget, text: String) {
+    private fun insertText(target: InsertTarget, text: String, isDate: Boolean = false) {
         val height = TEXT_HEIGHT
         val width = textWidth(text, height, target.pageAspect)
         viewModel.addElement(
@@ -166,7 +168,7 @@ class AttachmentEditActivity : BaseActivity() {
             centerY = target.centerY,
             width = width,
             height = height,
-            content = ElementContent.Text(text, INK_COLOR),
+            content = ElementContent.Text(text, INK_COLOR, isDate),
         )
     }
 
@@ -209,14 +211,65 @@ class AttachmentEditActivity : BaseActivity() {
         return (height * ElementPainter.textAspectRatio(text) / pageAspect).coerceIn(MIN_TEXT_WIDTH, 1f)
     }
 
-    private fun askForText(initial: String, onResult: (String) -> Unit) {
+    private fun saveTemplate(index: Int) {
+        val suggestion = viewModel.appliedTemplates[index]?.name
+            ?: viewModel.attachments[index].displayName.substringBeforeLast('.').replace('_', ' ')
+        askForText(
+            initial = suggestion,
+            titleRes = R.string.attachment_edit_template_name_title,
+            hintRes = R.string.attachment_edit_template_name_hint,
+        ) { name ->
+            lifecycleScope.launch {
+                val result = runCatching { viewModel.saveTemplate(index, name) }.getOrNull()
+                val message = when {
+                    result == null -> getString(R.string.attachment_edit_template_save_failed)
+                    !result.hasText -> getString(R.string.attachment_edit_template_saved_no_text, result.name)
+                    else -> resources.getQuantityString(
+                        R.plurals.attachment_edit_template_saved,
+                        result.anchoredCount,
+                        result.name,
+                        result.anchoredCount,
+                        result.fieldCount,
+                    )
+                }
+                Toast.makeText(this@AttachmentEditActivity, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun manageTemplates() {
+        val templates = viewModel.templates
+        if (templates.isEmpty()) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.attachment_edit_template_manage_title)
+            .setItems(templates.map { it.name }.toTypedArray()) { _, which ->
+                val template = templates[which]
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(getString(R.string.attachment_edit_template_delete_title, template.name))
+                    .setMessage(R.string.attachment_edit_template_delete_message)
+                    .setPositiveButton(R.string.attachment_edit_template_delete) { _, _ ->
+                        viewModel.deleteTemplate(template.id)
+                    }
+                    .setNegativeButton(R.string.attachment_edit_discard_cancel, null)
+                    .show()
+            }
+            .setNegativeButton(R.string.attachment_edit_close, null)
+            .show()
+    }
+
+    private fun askForText(
+        initial: String,
+        titleRes: Int = R.string.attachment_edit_text_title,
+        hintRes: Int = R.string.attachment_edit_text_hint,
+        onResult: (String) -> Unit,
+    ) {
         val input = TextInputEditText(this).apply {
             setText(initial)
             setSelection(initial.length)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
         val layout = TextInputLayout(this).apply {
-            hint = getString(R.string.attachment_edit_text_hint)
+            hint = getString(hintRes)
             addView(input)
         }
         val padding = (resources.displayMetrics.density * DIALOG_PADDING_DP).toInt()
@@ -225,7 +278,7 @@ class AttachmentEditActivity : BaseActivity() {
             addView(layout, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.attachment_edit_text_title)
+            .setTitle(titleRes)
             .setView(container)
             .setPositiveButton(R.string.attachment_edit_text_ok) { _, _ ->
                 val text = input.text?.toString()?.trim().orEmpty()

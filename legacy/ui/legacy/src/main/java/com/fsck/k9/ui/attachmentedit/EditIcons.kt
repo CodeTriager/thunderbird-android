@@ -101,4 +101,18 @@ internal object EditIcons {
         moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f)
         moveTo(5f, 20f); lineTo(19f, 20f)
     }
+
+    /** A page with a placed field: used for document templates. */
+    val Template = icon("Template") {
+        moveTo(14f, 3f); lineTo(6f, 3f)
+        arcToRelative(2f, 2f, 0f, false, false, -2f, 2f)
+        lineTo(4f, 19f)
+        arcToRelative(2f, 2f, 0f, false, false, 2f, 2f)
+        lineTo(18f, 21f)
+        arcToRelative(2f, 2f, 0f, false, false, 2f, -2f)
+        lineTo(20f, 9f); close()
+        moveTo(14f, 3f); lineTo(14f, 9f); lineTo(20f, 9f)
+        moveTo(8f, 13f); lineTo(16f, 13f)
+        moveTo(8f, 17f); lineTo(12f, 17f)
+    }
 }

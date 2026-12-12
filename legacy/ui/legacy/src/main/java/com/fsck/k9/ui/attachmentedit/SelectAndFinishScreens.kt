@@ -166,6 +166,8 @@ internal fun FinishScreen(
     onReply: () -> Unit,
     onForward: () -> Unit,
     onSave: () -> Unit,
+    onSaveTemplate: (Int) -> Unit = {},
+    onManageTemplates: () -> Unit = {},
 ) {
     val editedCount = viewModel.editingOrder.count { viewModel.isEdited(it) }
     Column(modifier = Modifier.fillMaxSize().background(BoltTheme.colors.surfaceContainerLow)) {
@@ -229,6 +231,32 @@ internal fun FinishScreen(
                             },
                             color = BoltTheme.colors.onSurfaceVariant,
                         )
+                        if (edited) {
+                            val savedName = viewModel.savedTemplates[index]
+                            if (savedName != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(top = 8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = EditIcons.Template,
+                                        tint = BoltTheme.colors.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    TextBodySmall(
+                                        text = stringResource(R.string.attachment_edit_template_saved_as, savedName),
+                                        color = BoltTheme.colors.primary,
+                                    )
+                                }
+                            } else {
+                                ButtonText(
+                                    text = stringResource(R.string.attachment_edit_template_save),
+                                    enabled = !viewModel.isSavingTemplate,
+                                    onClick = { onSaveTemplate(index) },
+                                )
+                            }
+                        }
                     }
                     if (edited) {
                         Icon(imageVector = EditIcons.Check, tint = BoltTheme.colors.success, modifier = Modifier.size(22.dp))
@@ -239,6 +267,25 @@ internal fun FinishScreen(
                         )
                     }
                 }
+            }
+            if (viewModel.templates.isNotEmpty()) {
+                item {
+                    ButtonText(
+                        text = pluralStringResource(
+                            R.plurals.attachment_edit_template_manage,
+                            viewModel.templates.size,
+                            viewModel.templates.size,
+                        ),
+                        onClick = onManageTemplates,
+                    )
+                }
+            }
+            item {
+                TextBodySmall(
+                    text = stringResource(R.string.attachment_edit_template_info),
+                    color = BoltTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                )
             }
         }
 

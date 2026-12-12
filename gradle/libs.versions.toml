@@ -12,6 +12,7 @@
 
 [versions]
 pdfboxAndroid = "2.0.27.0"
+tesseract4android = "4.9.0"
 androidBilling = "9.1.0"
 androidDesugar = "2.1.5"
 androidMaterial = "1.14.0"
@@ -167,6 +168,7 @@ tb-quality-spotless = { id = "net.thunderbird.gradle.plugin.quality.spotless" }
 
 [libraries]
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfboxAndroid" }
+tesseract4android = { module = "com.github.adaptech-cz.Tesseract4Android:tesseract4android", version.ref = "tesseract4android" }
 android-billing = { module = "com.android.billingclient:billing", version.ref = "androidBilling" }
 android-billing-ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "androidBilling" }
 android-desugar = { module = "com.android.tools:desugar_jdk_libs", version.ref = "androidDesugar" }

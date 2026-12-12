@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -56,10 +57,19 @@ import net.thunderbird.components.ui.bolt.atom.text.TextBodySmall
 import net.thunderbird.components.ui.bolt.atom.text.TextLabelLarge
 import net.thunderbird.components.ui.bolt.atom.text.TextLabelMedium
 import net.thunderbird.components.ui.bolt.atom.text.TextTitleLarge
+import net.thunderbird.components.ui.bolt.atom.Surface
 import net.thunderbird.components.ui.bolt.theme.BoltTheme
 
 internal val INK_BLACK = Color(0xFF1B1D22)
 internal val INK_BLUE = Color(0xFF14306B)
+private const val DARK_LUMINANCE = 0.4f
+
+/** How [ink] is shown on the signature sheet; on a dark sheet dark ink is drawn light (it is still inserted dark). */
+internal fun displayInk(ink: Color, darkSheet: Boolean): Color = when {
+    !darkSheet -> ink
+    ink == INK_BLUE -> Color(0xFF9DB8F2)
+    else -> Color(0xFFF1F2F4)
+}
 
 /**
  * Bottom sheet to pick the saved signature/initials or draw a new one.
@@ -76,186 +86,193 @@ internal fun SignatureSheet(
     var slot by remember { mutableStateOf(SignatureStore.Slot.SIGNATURE) }
     var color by remember { mutableStateOf(INK_BLACK) }
     var keepSignature by remember { mutableStateOf(true) }
+    // On a dark sheet black ink would be invisible: show it light while drawing, insert the real color.
+    val darkSheet = BoltTheme.colors.surface.luminance() < DARK_LUMINANCE
+    val inkOnSheet = displayInk(color, darkSheet)
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     val currentStroke = remember { mutableStateListOf<Offset>() }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .background(BoltTheme.colors.surface)
-                    .navigationBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
+            // Surface sets the text color for light and dark theme.
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             ) {
-                TextTitleLarge(text = stringResource(R.string.attachment_edit_signature_title))
-
-                if (savedSignature != null || savedInitials != null) {
-                    TextLabelMedium(
-                        text = stringResource(R.string.attachment_edit_signature_saved),
-                        color = BoltTheme.colors.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SavedSignatureCard(
-                            signature = savedSignature,
-                            label = stringResource(R.string.attachment_edit_signature_slot_signature),
-                            color = color,
-                            modifier = Modifier.weight(1f),
-                            onClick = { savedSignature?.let { onInsert(it, color.toArgb()) } },
-                        )
-                        SavedSignatureCard(
-                            signature = savedInitials,
-                            label = stringResource(R.string.attachment_edit_signature_slot_initials),
-                            color = color,
-                            modifier = Modifier.weight(1f),
-                            onClick = { savedInitials?.let { onInsert(it, color.toArgb()) } },
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextLabelMedium(
-                        text = stringResource(R.string.attachment_edit_signature_draw),
-                        color = BoltTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SegmentButton(
-                        text = stringResource(R.string.attachment_edit_signature_slot_signature),
-                        selected = slot == SignatureStore.Slot.SIGNATURE,
-                        onClick = { slot = SignatureStore.Slot.SIGNATURE },
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    SegmentButton(
-                        text = stringResource(R.string.attachment_edit_signature_slot_initials),
-                        selected = slot == SignatureStore.Slot.INITIALS,
-                        onClick = { slot = SignatureStore.Slot.INITIALS },
-                    )
-                }
-
-                Box(
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(200.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(BoltTheme.colors.surfaceContainerLow)
-                        .border(1.dp, BoltTheme.colors.outline, RoundedCornerShape(16.dp)),
+                        .navigationBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
                 ) {
-                    if (strokes.isEmpty() && currentStroke.isEmpty()) {
-                        TextBodySmall(
-                            text = stringResource(R.string.attachment_edit_signature_pad_hint),
+                    TextTitleLarge(text = stringResource(R.string.attachment_edit_signature_title))
+    
+                    if (savedSignature != null || savedInitials != null) {
+                        TextLabelMedium(
+                            text = stringResource(R.string.attachment_edit_signature_saved),
                             color = BoltTheme.colors.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
                         )
-                    }
-                    val padLabel = stringResource(R.string.attachment_edit_signature_draw)
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .semantics {
-                                contentDescription = padLabel
-                            }
-                            .pointerInput(Unit) {
-                                detectTapGestures { offset -> strokes.add(listOf(offset)) }
-                            }
-                            .pointerInput(Unit) {
-                                detectDragGestures(
-                                    onDragStart = { offset ->
-                                        currentStroke.clear()
-                                        currentStroke.add(offset)
-                                    },
-                                    onDragEnd = {
-                                        strokes.add(currentStroke.toList())
-                                        currentStroke.clear()
-                                    },
-                                    onDragCancel = {
-                                        strokes.add(currentStroke.toList())
-                                        currentStroke.clear()
-                                    },
-                                ) { change, _ ->
-                                    change.consume()
-                                    currentStroke.add(change.position)
-                                }
-                            },
-                    ) {
-                        val baseline = size.height - 44.dp.toPx()
-                        drawLine(
-                            color = Color(0xFFAAB0BC),
-                            start = Offset(20.dp.toPx(), baseline),
-                            end = Offset(size.width - 20.dp.toPx(), baseline),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                        val style = DrawStroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                        for (stroke in strokes + listOf(currentStroke.toList())) {
-                            if (stroke.isEmpty()) continue
-                            if (stroke.size == 1) {
-                                drawCircle(color, radius = 1.5.dp.toPx(), center = stroke[0])
-                                continue
-                            }
-                            val path = Path().apply {
-                                moveTo(stroke[0].x, stroke[0].y)
-                                for (point in stroke.drop(1)) lineTo(point.x, point.y)
-                            }
-                            drawPath(path, color, style = style)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SavedSignatureCard(
+                                signature = savedSignature,
+                                label = stringResource(R.string.attachment_edit_signature_slot_signature),
+                                color = inkOnSheet,
+                                modifier = Modifier.weight(1f),
+                                onClick = { savedSignature?.let { onInsert(it, color.toArgb()) } },
+                            )
+                            SavedSignatureCard(
+                                signature = savedInitials,
+                                label = stringResource(R.string.attachment_edit_signature_slot_initials),
+                                color = inkOnSheet,
+                                modifier = Modifier.weight(1f),
+                                onClick = { savedInitials?.let { onInsert(it, color.toArgb()) } },
+                            )
                         }
                     }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextBodyMedium(text = stringResource(R.string.attachment_edit_signature_color))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    ColorDot(INK_BLACK, selected = color == INK_BLACK, description = stringResource(R.string.attachment_edit_color_black)) { color = INK_BLACK }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    ColorDot(INK_BLUE, selected = color == INK_BLUE, description = stringResource(R.string.attachment_edit_color_blue)) { color = INK_BLUE }
-                    Spacer(modifier = Modifier.weight(1f))
-                    ButtonText(
-                        text = stringResource(R.string.attachment_edit_signature_clear),
-                        onClick = {
-                            strokes.clear()
-                            currentStroke.clear()
-                        },
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 56.dp)) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        TextBodyMedium(text = stringResource(R.string.attachment_edit_signature_remember))
-                        TextBodySmall(
-                            text = stringResource(R.string.attachment_edit_signature_remember_info),
+    
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextLabelMedium(
+                            text = stringResource(R.string.attachment_edit_signature_draw),
                             color = BoltTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SegmentButton(
+                            text = stringResource(R.string.attachment_edit_signature_slot_signature),
+                            selected = slot == SignatureStore.Slot.SIGNATURE,
+                            onClick = { slot = SignatureStore.Slot.SIGNATURE },
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        SegmentButton(
+                            text = stringResource(R.string.attachment_edit_signature_slot_initials),
+                            selected = slot == SignatureStore.Slot.INITIALS,
+                            onClick = { slot = SignatureStore.Slot.INITIALS },
                         )
                     }
-                    Switch(checked = keepSignature, onCheckedChange = { keepSignature = it })
-                }
-
-                if (savedSignature != null || savedInitials != null) {
-                    ButtonText(
-                        text = stringResource(R.string.attachment_edit_signature_delete_saved),
-                        onClick = {
-                            store.deleteAll()
-                            savedSignature = null
-                            savedInitials = null
-                        },
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    ButtonText(text = stringResource(android.R.string.cancel), onClick = onDismiss)
-                    ButtonFilled(
-                        text = stringResource(R.string.attachment_edit_signature_insert),
-                        enabled = strokes.isNotEmpty(),
-                        onClick = {
-                            val signature = normalize(strokes.toList()) ?: return@ButtonFilled
-                            if (keepSignature) store.save(slot, signature)
-                            onInsert(signature, color.toArgb())
-                        },
-                    )
+    
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(BoltTheme.colors.surfaceContainerLow)
+                            .border(1.dp, BoltTheme.colors.outline, RoundedCornerShape(16.dp)),
+                    ) {
+                        if (strokes.isEmpty() && currentStroke.isEmpty()) {
+                            TextBodySmall(
+                                text = stringResource(R.string.attachment_edit_signature_pad_hint),
+                                color = BoltTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                            )
+                        }
+                        val padLabel = stringResource(R.string.attachment_edit_signature_draw)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .semantics {
+                                    contentDescription = padLabel
+                                }
+                                .pointerInput(Unit) {
+                                    detectTapGestures { offset -> strokes.add(listOf(offset)) }
+                                }
+                                .pointerInput(Unit) {
+                                    detectDragGestures(
+                                        onDragStart = { offset ->
+                                            currentStroke.clear()
+                                            currentStroke.add(offset)
+                                        },
+                                        onDragEnd = {
+                                            strokes.add(currentStroke.toList())
+                                            currentStroke.clear()
+                                        },
+                                        onDragCancel = {
+                                            strokes.add(currentStroke.toList())
+                                            currentStroke.clear()
+                                        },
+                                    ) { change, _ ->
+                                        change.consume()
+                                        currentStroke.add(change.position)
+                                    }
+                                },
+                        ) {
+                            val baseline = size.height - 44.dp.toPx()
+                            drawLine(
+                                color = Color(0xFFAAB0BC),
+                                start = Offset(20.dp.toPx(), baseline),
+                                end = Offset(size.width - 20.dp.toPx(), baseline),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                            val style = DrawStroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            for (stroke in strokes + listOf(currentStroke.toList())) {
+                                if (stroke.isEmpty()) continue
+                                if (stroke.size == 1) {
+                                    drawCircle(inkOnSheet, radius = 1.5.dp.toPx(), center = stroke[0])
+                                    continue
+                                }
+                                val path = Path().apply {
+                                    moveTo(stroke[0].x, stroke[0].y)
+                                    for (point in stroke.drop(1)) lineTo(point.x, point.y)
+                                }
+                                drawPath(path, inkOnSheet, style = style)
+                            }
+                        }
+                    }
+    
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextBodyMedium(text = stringResource(R.string.attachment_edit_signature_color))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        ColorDot(INK_BLACK, selected = color == INK_BLACK, description = stringResource(R.string.attachment_edit_color_black)) { color = INK_BLACK }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        ColorDot(INK_BLUE, selected = color == INK_BLUE, description = stringResource(R.string.attachment_edit_color_blue)) { color = INK_BLUE }
+                        Spacer(modifier = Modifier.weight(1f))
+                        ButtonText(
+                            text = stringResource(R.string.attachment_edit_signature_clear),
+                            onClick = {
+                                strokes.clear()
+                                currentStroke.clear()
+                            },
+                        )
+                    }
+    
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 56.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            TextBodyMedium(text = stringResource(R.string.attachment_edit_signature_remember))
+                            TextBodySmall(
+                                text = stringResource(R.string.attachment_edit_signature_remember_info),
+                                color = BoltTheme.colors.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = keepSignature, onCheckedChange = { keepSignature = it })
+                    }
+    
+                    if (savedSignature != null || savedInitials != null) {
+                        ButtonText(
+                            text = stringResource(R.string.attachment_edit_signature_delete_saved),
+                            onClick = {
+                                store.deleteAll()
+                                savedSignature = null
+                                savedInitials = null
+                            },
+                        )
+                    }
+    
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        ButtonText(text = stringResource(android.R.string.cancel), onClick = onDismiss)
+                        ButtonFilled(
+                            text = stringResource(R.string.attachment_edit_signature_insert),
+                            enabled = strokes.isNotEmpty(),
+                            onClick = {
+                                val signature = normalize(strokes.toList()) ?: return@ButtonFilled
+                                if (keepSignature) store.save(slot, signature)
+                                onInsert(signature, color.toArgb())
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -361,6 +378,7 @@ private fun ColorDot(color: Color, selected: Boolean, description: String, onCli
             .padding(5.dp)
             .clip(CircleShape)
             .background(color)
+            .border(1.dp, BoltTheme.colors.outlineVariant, CircleShape)
             .clickable(onClick = onClick)
             .semantics { contentDescription = description },
     )

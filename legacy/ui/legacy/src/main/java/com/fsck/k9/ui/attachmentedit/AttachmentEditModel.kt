@@ -61,7 +61,12 @@ data class PageElement(
 sealed interface ElementContent {
     /** Text; the font size follows the element height. */
     @Serializable
-    data class Text(val text: String, val color: Int) : ElementContent
+    data class Text(
+        val text: String,
+        val color: Int,
+        /** Inserted with the date tool: templates fill in the current date. */
+        val isDate: Boolean = false,
+    ) : ElementContent
 
     /** Handwritten strokes, points relative to the element box (0..1). */
     @Serializable

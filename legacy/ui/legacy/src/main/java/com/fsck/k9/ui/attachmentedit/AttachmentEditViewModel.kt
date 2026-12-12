@@ -10,6 +10,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -28,6 +30,12 @@ internal class AttachmentEditViewModel(application: Application) : AndroidViewMo
         data class Ready(val renderer: DocumentRenderer) : DocumentState
         data class Failed(val message: String?) : DocumentState
     }
+
+    /** A template that was recognized and applied to a document, so it can be shown and removed again. */
+    data class AppliedTemplate(val name: String, val elementIds: Set<Long>, val anchoredCount: Int)
+
+    /** What saving a template achieved: how many fields were tied to nearby text, and whether text was found. */
+    data class SavedTemplate(val name: String, val fieldCount: Int, val anchoredCount: Int, val hasText: Boolean)
 
     data class Exported(val attachmentIndex: Int, val file: AttachmentExporter.ExportedFile, val edited: Boolean)
 
@@ -65,6 +73,18 @@ internal class AttachmentEditViewModel(application: Application) : AndroidViewMo
 
     var isExporting by mutableStateOf(false)
         private set
+
+    private val templateStore = TemplateStore(application)
+    var templates by mutableStateOf(templateStore.all())
+        private set
+
+    /** Documents whose text is being read (OCR can take a few seconds). */
+    val readingText = mutableStateMapOf<Int, Boolean>()
+    val appliedTemplates = mutableStateMapOf<Int, AppliedTemplate>()
+    val savedTemplates = mutableStateMapOf<Int, String>()
+    var isSavingTemplate by mutableStateOf(false)
+        private set
+    private val textJobs = mutableMapOf<Int, Deferred<DocumentText>>()
 
     val currentAttachmentIndex: Int
         get() = editingOrder.getOrElse(currentPosition) { 0 }
@@ -220,8 +240,109 @@ internal class AttachmentEditViewModel(application: Application) : AndroidViewMo
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 DocumentState.Failed(e.message)
             }
+            if (documents[index] is DocumentState.Ready) applyMatchingTemplateLater(index)
         }
     }
+
+    // region templates
+
+    private fun applyMatchingTemplateLater(index: Int) {
+        if (templates.isEmpty()) return
+        viewModelScope.launch {
+            val text = runCatching { documentText(index).await() }.getOrNull() ?: return@launch
+            val renderer = readyRenderer(index) ?: return@launch
+            val currentTemplates = templates
+            val placed = withContext(EditDispatchers.render) {
+                val match = TemplateMatcher.findMatch(currentTemplates, text) ?: return@withContext null
+                match.template to TemplateMatcher.apply(match.template, text, pageAspects(renderer))
+            } ?: return@launch
+            val (template, fields) = placed
+            // Never overwrite what the user already placed by hand.
+            if (fields.isEmpty() || elementsOf(index).isNotEmpty()) return@launch
+            pushUndo(index)
+            val newElements = fields.map { field ->
+                val width = field.width.coerceIn(0.01f, 1f)
+                val height = field.height.coerceIn(0.005f, 1f)
+                PageElement(
+                    id = nextElementId++,
+                    page = field.page.coerceIn(0, renderer.pageCount - 1),
+                    x = field.x.coerceIn(0f, 1f - width),
+                    y = field.y.coerceIn(0f, 1f - height),
+                    width = width,
+                    height = height,
+                    content = field.content,
+                )
+            }
+            elements[index] = elementsOf(index) + newElements
+            appliedTemplates[index] = AppliedTemplate(
+                name = template.name,
+                elementIds = newElements.map { it.id }.toSet(),
+                anchoredCount = fields.count { it.anchored },
+            )
+        }
+    }
+
+    /** Removes the fields a recognized template inserted. */
+    fun removeAppliedTemplate(index: Int) {
+        val applied = appliedTemplates.remove(index) ?: return
+        pushUndo(index)
+        elements[index] = elementsOf(index).filterNot { it.id in applied.elementIds }
+        selectedElementId = null
+    }
+
+    fun dismissAppliedTemplate(index: Int) {
+        appliedTemplates.remove(index)
+    }
+
+    /** Remembers the current document and its fields as a template for the next time it arrives. */
+    suspend fun saveTemplate(index: Int, name: String): SavedTemplate? {
+        val renderer = readyRenderer(index) ?: return null
+        isSavingTemplate = true
+        try {
+            val text = runCatching { documentText(index).await() }.getOrElse { DocumentText(emptyList(), false) }
+            val template = withContext(EditDispatchers.render) {
+                TemplateMatcher.createTemplate(name, elementsOf(index), text, pageAspects(renderer))
+            }
+            withContext(EditDispatchers.io) { templateStore.save(template) }
+            templates = templateStore.all()
+            savedTemplates[index] = name
+            return SavedTemplate(
+                name = name,
+                fieldCount = template.fields.size,
+                anchoredCount = template.fields.count { it.anchor != null },
+                hasText = template.fingerprint.isNotEmpty(),
+            )
+        } finally {
+            isSavingTemplate = false
+        }
+    }
+
+    fun deleteTemplate(id: String) {
+        templateStore.delete(id)
+        templates = templateStore.all()
+    }
+
+    private fun documentText(index: Int): Deferred<DocumentText> = textJobs.getOrPut(index) {
+        viewModelScope.async {
+            val renderer = requireNotNull(readyRenderer(index)) { "Document not loaded" }
+            readingText[index] = true
+            try {
+                withContext(EditDispatchers.render) {
+                    DocumentTextReader.read(getApplication(), sourceFile(index), attachments[index].kind, renderer)
+                }
+            } finally {
+                readingText[index] = false
+            }
+        }
+    }
+
+    private fun readyRenderer(index: Int): DocumentRenderer? =
+        (documents[index] as? DocumentState.Ready)?.renderer
+
+    private fun pageAspects(renderer: DocumentRenderer): List<Float> =
+        (0 until renderer.pageCount).map { renderer.aspectRatio(it) }
+
+    // endregion
 
     private fun sourceFile(index: Int): File {
         val extension = when (attachments[index].kind) {
