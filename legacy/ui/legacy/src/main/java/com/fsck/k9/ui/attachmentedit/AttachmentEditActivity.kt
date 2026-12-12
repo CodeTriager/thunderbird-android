@@ -1,0 +1,384 @@
+package com.fsck.k9.ui.attachmentedit
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.text.InputType
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.lifecycleScope
+import com.fsck.k9.activity.MessageCompose
+import com.fsck.k9.ui.R
+import com.fsck.k9.ui.base.BaseActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import net.thunderbird.components.ui.bolt.theme.BoltTheme
+import net.thunderbird.core.ui.theme.api.FeatureThemeProvider
+import org.koin.android.ext.android.inject
+
+/**
+ * Lets the user place text, dates, check marks and a (stored) signature on PDF and image attachments, then send the
+ * edited copies as a reply, forward them or save them to the device. The original attachments are never changed.
+ */
+@Suppress("TooManyFunctions")
+class AttachmentEditActivity : BaseActivity() {
+    private val themeProvider: FeatureThemeProvider by inject()
+    private val viewModel: AttachmentEditViewModel by viewModels()
+    private val signatureStore by lazy { SignatureStore(this) }
+
+    private var signatureTarget by mutableStateOf<InsertTarget?>(null)
+    private var pendingSaveFiles: List<AttachmentExporter.ExportedFile> = emptyList()
+
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+        val files = pendingSaveFiles
+        pendingSaveFiles = emptyList()
+        if (treeUri != null && files.isNotEmpty()) {
+            lifecycleScope.launch { saveToTree(treeUri, files) }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val attachments = IntentCompat.getParcelableArrayListExtra(
+            intent,
+            EXTRA_ATTACHMENTS,
+            EditableAttachment::class.java,
+        ).orEmpty()
+        if (attachments.isEmpty()) {
+            finish()
+            return
+        }
+        viewModel.initialize(attachments, intent.getIntExtra(EXTRA_START_INDEX, -1))
+        val canReply = intent.getStringExtra(EXTRA_MESSAGE_REFERENCE) != null
+
+        setContent {
+            themeProvider.WithTheme {
+                BackHandler { handleBack() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(BoltTheme.colors.surface)
+                        .safeDrawingPadding(),
+                ) {
+                    when (viewModel.stage) {
+                        AttachmentEditViewModel.Stage.SELECT -> SelectScreen(viewModel, onClose = ::confirmClose)
+                        AttachmentEditViewModel.Stage.EDIT -> EditorScreen(
+                            viewModel = viewModel,
+                            onClose = ::confirmClose,
+                            onToolSelected = ::onToolSelected,
+                            onEditText = { element, _ -> editText(element) },
+                        )
+                        AttachmentEditViewModel.Stage.FINISH -> FinishScreen(
+                            viewModel = viewModel,
+                            canReply = canReply,
+                            onReply = { export { files -> openCompose(files, MessageCompose.ACTION_REPLY) } },
+                            onForward = { export { files -> openCompose(files, MessageCompose.ACTION_FORWARD) } },
+                            onSave = { export(::save) },
+                        )
+                    }
+
+                    signatureTarget?.let { target ->
+                        SignatureSheet(
+                            store = signatureStore,
+                            onDismiss = { signatureTarget = null },
+                            onInsert = { signature, color ->
+                                signatureTarget = null
+                                insertSignature(target, signature, color)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleBack() {
+        when (viewModel.stage) {
+            AttachmentEditViewModel.Stage.FINISH -> viewModel.backToEditing()
+            AttachmentEditViewModel.Stage.EDIT -> {
+                if (viewModel.attachments.size > 1 && !viewModel.hasChanges()) {
+                    viewModel.backToSelection()
+                } else {
+                    confirmClose()
+                }
+            }
+            AttachmentEditViewModel.Stage.SELECT -> finish()
+        }
+    }
+
+    private fun confirmClose() {
+        if (!viewModel.hasChanges()) {
+            finish()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.attachment_edit_discard_title)
+            .setMessage(R.string.attachment_edit_discard_message)
+            .setPositiveButton(R.string.attachment_edit_discard_confirm) { _, _ -> finish() }
+            .setNegativeButton(R.string.attachment_edit_discard_cancel, null)
+            .show()
+    }
+
+    private fun onToolSelected(tool: EditTool, target: InsertTarget) {
+        when (tool) {
+            EditTool.TEXT -> askForText(initial = "") { text -> insertText(target, text) }
+            EditTool.DATE -> insertText(target, SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date()))
+            EditTool.SIGNATURE -> signatureTarget = target
+            EditTool.CHECK -> insertMark(target, ElementContent.CheckMark(INK_COLOR))
+            EditTool.CROSS -> insertMark(target, ElementContent.Cross(INK_COLOR))
+        }
+    }
+
+    private fun insertText(target: InsertTarget, text: String) {
+        val height = TEXT_HEIGHT
+        val width = textWidth(text, height, target.pageAspect)
+        viewModel.addElement(
+            page = target.page,
+            centerX = target.centerX,
+            centerY = target.centerY,
+            width = width,
+            height = height,
+            content = ElementContent.Text(text, INK_COLOR),
+        )
+    }
+
+    private fun insertMark(target: InsertTarget, content: ElementContent) {
+        val width = MARK_WIDTH
+        viewModel.addElement(target.page, target.centerX, target.centerY, width, width * target.pageAspect, content)
+    }
+
+    private fun insertSignature(target: InsertTarget, signature: StoredSignature, color: Int) {
+        var width = SIGNATURE_WIDTH
+        var height = width * target.pageAspect / signature.aspectRatio
+        if (height > SIGNATURE_MAX_HEIGHT) {
+            width *= SIGNATURE_MAX_HEIGHT / height
+            height = SIGNATURE_MAX_HEIGHT
+        }
+        viewModel.addElement(
+            page = target.page,
+            centerX = target.centerX,
+            centerY = target.centerY,
+            width = width,
+            height = height,
+            content = ElementContent.Signature(signature.strokes, color),
+        )
+    }
+
+    private fun editText(element: PageElement) {
+        val content = element.content as? ElementContent.Text ?: return
+        val pageAspect = viewModel.pageAspect(element.page)
+        askForText(initial = content.text) { text ->
+            viewModel.replaceContent(
+                id = element.id,
+                content = content.copy(text = text),
+                width = textWidth(text, element.height, pageAspect),
+            )
+        }
+    }
+
+    /** Width relative to the page so the text keeps its natural proportions at the given relative height. */
+    private fun textWidth(text: String, height: Float, pageAspect: Float): Float {
+        return (height * ElementPainter.textAspectRatio(text) / pageAspect).coerceIn(MIN_TEXT_WIDTH, 1f)
+    }
+
+    private fun askForText(initial: String, onResult: (String) -> Unit) {
+        val input = TextInputEditText(this).apply {
+            setText(initial)
+            setSelection(initial.length)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        val layout = TextInputLayout(this).apply {
+            hint = getString(R.string.attachment_edit_text_hint)
+            addView(input)
+        }
+        val padding = (resources.displayMetrics.density * DIALOG_PADDING_DP).toInt()
+        val container = FrameLayout(this).apply {
+            setPadding(padding, padding / 2, padding, 0)
+            addView(layout, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.attachment_edit_text_title)
+            .setView(container)
+            .setPositiveButton(R.string.attachment_edit_text_ok) { _, _ ->
+                val text = input.text?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty()) onResult(text)
+            }
+            .setNegativeButton(R.string.attachment_edit_discard_cancel, null)
+            .show()
+        input.requestFocus()
+    }
+
+    private fun export(onExported: (List<AttachmentViewModelResult>) -> Unit) {
+        if (viewModel.isExporting) return
+        lifecycleScope.launch {
+            val result = runCatching {
+                viewModel.exportAll(getString(R.string.attachment_edit_file_suffix), includeUneditedFiles = true)
+            }
+            result.onSuccess { exported ->
+                if (exported.isEmpty()) {
+                    Toast.makeText(this@AttachmentEditActivity, R.string.attachment_edit_nothing, Toast.LENGTH_SHORT)
+                        .show()
+                } else {
+                    onExported(exported)
+                }
+            }.onFailure {
+                Toast.makeText(this@AttachmentEditActivity, R.string.attachment_edit_export_failed, Toast.LENGTH_LONG)
+                    .show()
+            }
+        }
+    }
+
+    private fun openCompose(exported: List<AttachmentViewModelResult>, action: String) {
+        val reference = intent.getStringExtra(EXTRA_MESSAGE_REFERENCE) ?: return
+        val intent = Intent(this, MessageCompose::class.java).apply {
+            this.action = action
+            putExtra(MessageCompose.EXTRA_MESSAGE_REFERENCE, reference)
+            if (action == MessageCompose.ACTION_FORWARD) {
+                // The forward already contains every original attachment; only add the edited copies and drop the
+                // originals they replace (and the ones the user chose not to send).
+                val added = exported.filter { it.edited }
+                putParcelableArrayListExtra(MessageCompose.EXTRA_ADDITIONAL_ATTACHMENTS, ArrayList(added.map { it.file.uri }))
+                putStringArrayListExtra(
+                    MessageCompose.EXTRA_ADDITIONAL_ATTACHMENT_TYPES,
+                    ArrayList(added.map { it.file.mimeType }),
+                )
+                val sent = exported.filter { !it.edited }.map { it.attachmentIndex }.toSet()
+                val excluded = viewModel.editingOrder
+                    .filter { index -> viewModel.isEdited(index) || index !in sent }
+                    .map { index -> viewModel.attachments[index].uri }
+                putParcelableArrayListExtra(MessageCompose.EXTRA_EXCLUDED_SOURCE_ATTACHMENTS, ArrayList(excluded))
+            } else {
+                putParcelableArrayListExtra(
+                    MessageCompose.EXTRA_ADDITIONAL_ATTACHMENTS,
+                    ArrayList(exported.map { it.file.uri }),
+                )
+                putStringArrayListExtra(
+                    MessageCompose.EXTRA_ADDITIONAL_ATTACHMENT_TYPES,
+                    ArrayList(exported.map { it.file.mimeType }),
+                )
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(intent)
+        finish()
+    }
+
+    private fun save(exported: List<AttachmentViewModelResult>) {
+        val files = exported.map { it.file }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            lifecycleScope.launch {
+                val saved = withContext(Dispatchers.IO) { files.count { saveToDownloads(it) } }
+                reportSaved(saved, files.size)
+            }
+        } else {
+            pendingSaveFiles = files
+            pickFolder.launch(null)
+        }
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun saveToDownloads(file: AttachmentExporter.ExportedFile): Boolean = runCatching {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, file.displayName)
+            put(MediaStore.Downloads.MIME_TYPE, file.mimeType)
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = requireNotNull(contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+        requireNotNull(contentResolver.openOutputStream(uri)).use { output ->
+            file.file.inputStream().use { it.copyTo(output) }
+        }
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        contentResolver.update(uri, values, null, null)
+        true
+    }.getOrDefault(false)
+
+    private suspend fun saveToTree(treeUri: Uri, files: List<AttachmentExporter.ExportedFile>) {
+        val saved = withContext(Dispatchers.IO) {
+            val folder = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+            files.count { file ->
+                runCatching {
+                    val target = requireNotNull(
+                        DocumentsContract.createDocument(contentResolver, folder, file.mimeType, file.displayName),
+                    )
+                    requireNotNull(contentResolver.openOutputStream(target)).use { output ->
+                        file.file.inputStream().use { it.copyTo(output) }
+                    }
+                    true
+                }.getOrDefault(false)
+            }
+        }
+        reportSaved(saved, files.size)
+    }
+
+    private fun reportSaved(saved: Int, total: Int) {
+        val message = if (saved == total) {
+            resources.getQuantityString(R.plurals.attachment_edit_saved, saved, saved)
+        } else {
+            getString(R.string.attachment_edit_save_failed)
+        }
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    companion object {
+        private const val EXTRA_ATTACHMENTS = "attachments"
+        private const val EXTRA_START_INDEX = "start_index"
+        private const val EXTRA_MESSAGE_REFERENCE = "message_reference"
+
+        private const val INK_COLOR = 0xFF1B1D22.toInt()
+        private const val TEXT_HEIGHT = 0.022f
+        private const val MIN_TEXT_WIDTH = 0.03f
+        private const val MARK_WIDTH = 0.045f
+        private const val SIGNATURE_WIDTH = 0.35f
+        private const val SIGNATURE_MAX_HEIGHT = 0.2f
+        private const val DIALOG_PADDING_DP = 24
+
+        /**
+         * @param messageReference identity string of the message the attachments belong to; enables reply/forward.
+         * @param startIndex open this attachment directly in the editor, or -1 to start with the selection.
+         */
+        fun createIntent(
+            context: Context,
+            attachments: List<EditableAttachment>,
+            messageReference: String?,
+            startIndex: Int = -1,
+        ): Intent {
+            return Intent(context, AttachmentEditActivity::class.java).apply {
+                putParcelableArrayListExtra(EXTRA_ATTACHMENTS, ArrayList(attachments))
+                putExtra(EXTRA_MESSAGE_REFERENCE, messageReference)
+                putExtra(EXTRA_START_INDEX, startIndex)
+            }
+        }
+    }
+}
+
+private typealias AttachmentViewModelResult = AttachmentEditViewModel.Exported

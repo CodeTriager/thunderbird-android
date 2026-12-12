@@ -166,6 +166,11 @@
             />
 
         <activity
+            android:name="com.fsck.k9.ui.attachmentedit.AttachmentEditActivity"
+            android:windowSoftInputMode="adjustResize"
+            />
+
+        <activity
             android:name="com.fsck.k9.ui.backgroundstatus.BackgroundStatusActivity"
             android:label="@string/background_status_title"
             />
@@ -235,6 +240,25 @@
             android:exported="false"
             android:grantUriPermissions="true"
             >
+
+            <meta-data
+                android:name="de.cketti.safecontentresolver.ALLOW_INTERNAL_ACCESS"
+                android:value="true"
+                />
+
+        </provider>
+
+        <provider
+            android:name="com.fsck.k9.ui.attachmentedit.AttachmentEditFileProvider"
+            android:authorities="${applicationId}.attachmenteditprovider"
+            android:exported="false"
+            android:grantUriPermissions="true"
+            >
+
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/attachment_edit_paths"
+                />
 
             <meta-data
                 android:name="de.cketti.safecontentresolver.ALLOW_INTERNAL_ACCESS"

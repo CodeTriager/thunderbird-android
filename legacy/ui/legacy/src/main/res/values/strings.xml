@@ -1229,4 +1229,82 @@ You can keep this message and use it as a backup for your secret key. If you wan
     <string name="background_prompt_vendor_message">Your phone stops apps in the background on its own. Open \"App launch\", set this app to \"Manage manually\" and turn on all three switches.</string>
     <string name="background_prompt_vendor_open">Open App launch</string>
     <string name="background_prompt_vendor_done">Already done</string>
+
+    <!-- Attachment editing (text, signature, marks on PDFs and images) -->
+    <string name="attachment_edit_menu_button">Sign &amp; edit</string>
+    <string name="attachment_edit_close">Close</string>
+    <string name="attachment_edit_back">Back</string>
+    <string name="attachment_edit_file_position">File %1$d of %2$d</string>
+    <string name="attachment_edit_page_position">Page %1$d of %2$d</string>
+    <string name="attachment_edit_undo">Undo</string>
+    <string name="attachment_edit_next">Next</string>
+    <string name="attachment_edit_done">Done</string>
+    <string name="attachment_edit_open_failed">This file could not be opened.</string>
+    <string name="attachment_edit_hint">Choose a tool below. Drag elements to move them, use the corner handle to resize, double-tap text to change it.</string>
+    <string name="attachment_edit_tool_text">Text</string>
+    <string name="attachment_edit_tool_signature">Signature</string>
+    <string name="attachment_edit_tool_date">Date</string>
+    <string name="attachment_edit_tool_check">Check</string>
+    <string name="attachment_edit_tool_cross">Cross</string>
+    <string name="attachment_edit_delete_element">Remove element</string>
+    <string name="attachment_edit_text_title">Insert text</string>
+    <string name="attachment_edit_text_hint">Text</string>
+    <string name="attachment_edit_text_ok">OK</string>
+    <string name="attachment_edit_discard_title">Discard changes?</string>
+    <string name="attachment_edit_discard_message">The changes you made to the attachments will be lost.</string>
+    <string name="attachment_edit_discard_confirm">Discard</string>
+    <string name="attachment_edit_discard_cancel">Cancel</string>
+    <string name="attachment_edit_signature_title">Signature</string>
+    <string name="attachment_edit_signature_saved">Saved</string>
+    <string name="attachment_edit_signature_slot_signature">Signature</string>
+    <string name="attachment_edit_signature_slot_initials">Initials</string>
+    <string name="attachment_edit_signature_draw">Draw a new one</string>
+    <string name="attachment_edit_signature_pad_hint">Sign here with your finger</string>
+    <string name="attachment_edit_signature_color">Color</string>
+    <string name="attachment_edit_color_black">Black</string>
+    <string name="attachment_edit_color_blue">Blue</string>
+    <string name="attachment_edit_signature_clear">Clear</string>
+    <string name="attachment_edit_signature_remember">Remember signature</string>
+    <string name="attachment_edit_signature_remember_info">Stored only on this device.</string>
+    <string name="attachment_edit_signature_delete_saved">Delete saved signatures</string>
+    <string name="attachment_edit_signature_insert">Insert</string>
+    <string name="attachment_edit_select_title">Edit attachments</string>
+    <plurals name="attachment_edit_attachment_count">
+        <item quantity="one">%d attachment</item>
+        <item quantity="other">%d attachments</item>
+    </plurals>
+    <string name="attachment_edit_select_all">Select all</string>
+    <string name="attachment_edit_select_none">Select none</string>
+    <string name="attachment_edit_edit_single">Edit only this file</string>
+    <string name="attachment_edit_select_hint">PDFs and images (JPG, PNG) can be edited. The originals stay unchanged.</string>
+    <string name="attachment_edit_select_cta_none">Select attachments</string>
+    <plurals name="attachment_edit_select_cta">
+        <item quantity="one">Edit %d attachment</item>
+        <item quantity="other">Edit %d attachments</item>
+    </plurals>
+    <string name="attachment_edit_finish_title">Done</string>
+    <plurals name="attachment_edit_finish_count">
+        <item quantity="one">%d file edited</item>
+        <item quantity="other">%d files edited</item>
+    </plurals>
+    <string name="attachment_edit_finish_info">Edited copies are saved with \"%1$s\" in the name. The originals stay unchanged.</string>
+    <plurals name="attachment_edit_finish_elements">
+        <item quantity="one">%1$d element · page %2$s</item>
+        <item quantity="other">%1$d elements · pages %2$s</item>
+    </plurals>
+    <string name="attachment_edit_finish_unedited">Unchanged · include when sending</string>
+    <string name="attachment_edit_exporting">Creating files…</string>
+    <string name="attachment_edit_action_reply">Send as reply</string>
+    <string name="attachment_edit_action_forward">Forward</string>
+    <string name="attachment_edit_action_save">Save</string>
+    <string name="attachment_edit_save_info">Saving puts the files into the Downloads folder.</string>
+    <string name="attachment_edit_file_suffix">_signed</string>
+    <string name="attachment_edit_nothing">Nothing to send.</string>
+    <string name="attachment_edit_export_failed">The edited files could not be created.</string>
+    <plurals name="attachment_edit_saved">
+        <item quantity="one">%d file saved to Downloads</item>
+        <item quantity="other">%d files saved to Downloads</item>
+    </plurals>
+    <string name="attachment_edit_save_failed">Some files could not be saved.</string>
+    <string name="attachment_edit_preparing">Loading attachments…</string>
 </resources>

@@ -1,5 +1,9 @@
 package com.fsck.k9.ui.messageview
 
+import androidx.compose.ui.res.stringResource
+import com.fsck.k9.ui.attachmentedit.EditIcons
+import com.fsck.k9.ui.attachmentedit.EditableAttachment
+import net.thunderbird.components.ui.bolt.atom.button.ButtonOutlined
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -529,6 +533,19 @@ class MessageContainerView(context: Context, attrs: AttributeSet?) :
                                 .padding(BoltTheme.spacings.double),
                             verticalArrangement = Arrangement.spacedBy(BoltTheme.spacings.default),
                         ) {
+                            val editable = remember(state.attachments, attachmentViewInfoMapper) {
+                                state.attachments
+                                    .map { with(attachmentViewInfoMapper) { it.toDomainItem() as AttachmentViewInfo } }
+                                    .filter { !it.inlineAttachment && EditableAttachment.isEditable(it.mimeType, it.displayName) }
+                            }
+                            if (editable.isNotEmpty()) {
+                                ButtonOutlined(
+                                    text = stringResource(R.string.attachment_edit_menu_button),
+                                    icon = EditIcons.Signature,
+                                    onClick = { attachmentCallback?.onEditAttachments(editable) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                             state.attachments
                                 .forEach { attachment ->
                                     key(attachment.id) {

@@ -1013,4 +1013,82 @@
     <string name="background_prompt_vendor_message">Dein Handy beendet Apps im Hintergrund selbstständig. Öffne „App-Start“, stelle diese App auf „Manuell verwalten“ und schalte alle drei Schalter ein.</string>
     <string name="background_prompt_vendor_open">App-Start öffnen</string>
     <string name="background_prompt_vendor_done">Schon erledigt</string>
+
+    <!-- Anhänge bearbeiten -->
+    <string name="attachment_edit_menu_button">Unterschreiben &amp; bearbeiten</string>
+    <string name="attachment_edit_close">Schließen</string>
+    <string name="attachment_edit_back">Zurück</string>
+    <string name="attachment_edit_file_position">Datei %1$d von %2$d</string>
+    <string name="attachment_edit_page_position">Seite %1$d von %2$d</string>
+    <string name="attachment_edit_undo">Rückgängig</string>
+    <string name="attachment_edit_next">Weiter</string>
+    <string name="attachment_edit_done">Fertig</string>
+    <string name="attachment_edit_open_failed">Diese Datei konnte nicht geöffnet werden.</string>
+    <string name="attachment_edit_hint">Werkzeug unten wählen. Elemente ziehen zum Verschieben, Ecke ziehen zum Skalieren, Text doppelt tippen zum Ändern.</string>
+    <string name="attachment_edit_tool_text">Text</string>
+    <string name="attachment_edit_tool_signature">Unterschrift</string>
+    <string name="attachment_edit_tool_date">Datum</string>
+    <string name="attachment_edit_tool_check">Haken</string>
+    <string name="attachment_edit_tool_cross">Kreuz</string>
+    <string name="attachment_edit_delete_element">Element entfernen</string>
+    <string name="attachment_edit_text_title">Text einfügen</string>
+    <string name="attachment_edit_text_hint">Text</string>
+    <string name="attachment_edit_text_ok">OK</string>
+    <string name="attachment_edit_discard_title">Änderungen verwerfen?</string>
+    <string name="attachment_edit_discard_message">Die Änderungen an den Anhängen gehen verloren.</string>
+    <string name="attachment_edit_discard_confirm">Verwerfen</string>
+    <string name="attachment_edit_discard_cancel">Abbrechen</string>
+    <string name="attachment_edit_signature_title">Unterschrift</string>
+    <string name="attachment_edit_signature_saved">Gespeichert</string>
+    <string name="attachment_edit_signature_slot_signature">Unterschrift</string>
+    <string name="attachment_edit_signature_slot_initials">Kürzel</string>
+    <string name="attachment_edit_signature_draw">Neu zeichnen</string>
+    <string name="attachment_edit_signature_pad_hint">Hier mit dem Finger unterschreiben</string>
+    <string name="attachment_edit_signature_color">Farbe</string>
+    <string name="attachment_edit_color_black">Schwarz</string>
+    <string name="attachment_edit_color_blue">Blau</string>
+    <string name="attachment_edit_signature_clear">Löschen</string>
+    <string name="attachment_edit_signature_remember">Unterschrift merken</string>
+    <string name="attachment_edit_signature_remember_info">Wird nur auf diesem Gerät gespeichert.</string>
+    <string name="attachment_edit_signature_delete_saved">Gespeicherte Unterschriften löschen</string>
+    <string name="attachment_edit_signature_insert">Einfügen</string>
+    <string name="attachment_edit_select_title">Anhänge bearbeiten</string>
+    <plurals name="attachment_edit_attachment_count">
+        <item quantity="one">%d Anhang</item>
+        <item quantity="other">%d Anhänge</item>
+    </plurals>
+    <string name="attachment_edit_select_all">Alle auswählen</string>
+    <string name="attachment_edit_select_none">Keine</string>
+    <string name="attachment_edit_edit_single">Nur diese Datei bearbeiten</string>
+    <string name="attachment_edit_select_hint">PDFs und Bilder (JPG, PNG) können bearbeitet werden. Die Originale bleiben unverändert.</string>
+    <string name="attachment_edit_select_cta_none">Anhänge auswählen</string>
+    <plurals name="attachment_edit_select_cta">
+        <item quantity="one">%d Anhang bearbeiten</item>
+        <item quantity="other">%d Anhänge bearbeiten</item>
+    </plurals>
+    <string name="attachment_edit_finish_title">Fertig</string>
+    <plurals name="attachment_edit_finish_count">
+        <item quantity="one">%d Datei bearbeitet</item>
+        <item quantity="other">%d Dateien bearbeitet</item>
+    </plurals>
+    <string name="attachment_edit_finish_info">Bearbeitete Kopien werden mit „%1$s“ im Namen gespeichert. Die Originale bleiben unverändert.</string>
+    <plurals name="attachment_edit_finish_elements">
+        <item quantity="one">%1$d Element · Seite %2$s</item>
+        <item quantity="other">%1$d Elemente · Seite %2$s</item>
+    </plurals>
+    <string name="attachment_edit_finish_unedited">Unverändert · beim Senden mitschicken</string>
+    <string name="attachment_edit_exporting">Dateien werden erstellt…</string>
+    <string name="attachment_edit_action_reply">Als Antwort senden</string>
+    <string name="attachment_edit_action_forward">Weiterleiten</string>
+    <string name="attachment_edit_action_save">Speichern</string>
+    <string name="attachment_edit_save_info">Speichern legt die Dateien im Ordner „Download“ ab.</string>
+    <string name="attachment_edit_file_suffix">_unterschrieben</string>
+    <string name="attachment_edit_nothing">Nichts zu senden.</string>
+    <string name="attachment_edit_export_failed">Die bearbeiteten Dateien konnten nicht erstellt werden.</string>
+    <plurals name="attachment_edit_saved">
+        <item quantity="one">%d Datei in „Download“ gespeichert</item>
+        <item quantity="other">%d Dateien in „Download“ gespeichert</item>
+    </plurals>
+    <string name="attachment_edit_save_failed">Einige Dateien konnten nicht gespeichert werden.</string>
+    <string name="attachment_edit_preparing">Anhänge werden geladen…</string>
 </resources>

@@ -122,6 +122,14 @@ class AttachmentController internal constructor(
         if (!success) displayAttachmentNotSavedMessage()
     }
 
+    /** Downloads the attachment if it isn't stored locally yet. Returns whether its content is available. */
+    suspend fun ensureContentAvailable(): Boolean {
+        if (attachment.isContentAvailable) return true
+        val success = downloadAttachment()
+        if (success) attachmentDisplayController.refreshAttachmentThumbnail(attachment)
+        return success
+    }
+
     private suspend fun downloadAttachment(): Boolean = suspendCancellableCoroutine { continuation ->
         attachmentDisplayController.showAttachmentLoadingDialog()
         controller.loadAttachment(

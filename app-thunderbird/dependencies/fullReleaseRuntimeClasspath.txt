@@ -257,6 +257,7 @@ com.takisoft.datetimepicker:datetimepicker:1.0.2
 com.takisoft.preferencex:preferencex-colorpicker:1.1.0
 com.takisoft.preferencex:preferencex-datetimepicker:1.1.0
 com.takisoft.preferencex:preferencex:1.1.0
+com.tom-roush:pdfbox-android:2.0.27.0
 commons-io:commons-io:2.22.0
 de.cketti.safecontentresolver:safe-content-resolver-v21:1.0.0
 de.hdodenhof:circleimageview:3.1.0
@@ -337,6 +338,9 @@ org.apache.httpcomponents.core5:httpcore5-h2:5.4.4
 org.apache.httpcomponents.core5:httpcore5:5.4.4
 org.apache.james:apache-mime4j-core:0.8.15
 org.apache.james:apache-mime4j-dom:0.8.15
+org.bouncycastle:bcpkix-jdk15to18:1.72
+org.bouncycastle:bcprov-jdk15to18:1.72
+org.bouncycastle:bcutil-jdk15to18:1.72
 org.checkerframework:checker-qual:3.43.0
 org.jetbrains.androidx.lifecycle:lifecycle-common-jvm:2.11.0
 org.jetbrains.androidx.lifecycle:lifecycle-common:2.11.0

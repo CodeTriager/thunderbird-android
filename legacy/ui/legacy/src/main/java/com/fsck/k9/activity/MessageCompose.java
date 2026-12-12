@@ -1,6 +1,7 @@
 package com.fsck.k9.activity;
 
 
+import java.util.Collections;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Date;
@@ -208,6 +209,12 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
     public static final String EXTRA_ACCOUNT = "account";
     public static final String EXTRA_MESSAGE_REFERENCE = "message_reference";
     public static final String EXTRA_MESSAGE_DECRYPTION_RESULT = "message_decryption_result";
+    /** Files (content URIs) to attach in addition, e.g. attachments edited in the attachment editor. */
+    public static final String EXTRA_ADDITIONAL_ATTACHMENTS = "additional_attachments";
+    /** MIME types for {@link #EXTRA_ADDITIONAL_ATTACHMENTS}, same order. */
+    public static final String EXTRA_ADDITIONAL_ATTACHMENT_TYPES = "additional_attachment_types";
+    /** When forwarding: attachments of the original message (internal URIs) to leave out, e.g. replaced by edits. */
+    public static final String EXTRA_EXCLUDED_SOURCE_ATTACHMENTS = "excluded_source_attachments";
 
     private static final String STATE_KEY_SOURCE_MESSAGE_PROCED =
             "com.fsck.k9.activity.MessageCompose.stateKeySourceMessageProced";
@@ -507,6 +514,10 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
             for (Uri uri : uriList) {
                 attachmentPresenter.addExternalAttachment(uri, intentType);
             }
+        }
+
+        if (savedInstanceState == null) {
+            addAdditionalAttachmentsFromIntent(intent);
         }
 
 
@@ -1642,9 +1653,27 @@ public class MessageCompose extends BaseActivity implements OnClickListener,
             attachmentPresenter.processMessageToForwardAsAttachment(messageViewInfo);
         } else {
             quotedMessagePresenter.processMessageToForward(messageViewInfo);
-            attachmentPresenter.processMessageToForward(messageViewInfo);
+            attachmentPresenter.processMessageToForward(messageViewInfo, getExcludedSourceAttachments());
         }
         setIdentityFromMessage(message);
+    }
+
+    private void addAdditionalAttachmentsFromIntent(Intent intent) {
+        ArrayList<Uri> uris = IntentCompat.getParcelableArrayListExtra(intent, EXTRA_ADDITIONAL_ATTACHMENTS, Uri.class);
+        ArrayList<String> types = intent.getStringArrayListExtra(EXTRA_ADDITIONAL_ATTACHMENT_TYPES);
+        if (uris == null) {
+            return;
+        }
+        for (int i = 0; i < uris.size(); i++) {
+            String type = types != null && i < types.size() ? types.get(i) : null;
+            attachmentPresenter.addExternalAttachment(uris.get(i), type);
+        }
+    }
+
+    private Set<Uri> getExcludedSourceAttachments() {
+        ArrayList<Uri> uris =
+                IntentCompat.getParcelableArrayListExtra(getIntent(), EXTRA_EXCLUDED_SOURCE_ATTACHMENTS, Uri.class);
+        return uris == null ? Collections.emptySet() : new HashSet<>(uris);
     }
 
     private void setIdentityFromMessage(Message message) {

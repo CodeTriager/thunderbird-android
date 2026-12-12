@@ -1,5 +1,7 @@
 package com.fsck.k9.ui.messageview
 
+import com.fsck.k9.ui.attachmentedit.AttachmentEditActivity
+import com.fsck.k9.ui.attachmentedit.EditableAttachment
 import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Context
@@ -1242,6 +1244,24 @@ class MessageViewFragment :
         currentAttachmentViewInfo = attachment
 
         createAttachmentController(attachment).viewAttachment(lifecycleScope)
+    }
+
+    override fun onEditAttachments(attachments: List<AttachmentViewInfo>) {
+        lifecycleScope.launch {
+            val available = attachments.filter { createAttachmentController(it).ensureContentAvailable() }
+            if (available.isEmpty()) return@launch
+            val context = context ?: return@launch
+            val editable = available.map { info ->
+                EditableAttachment(
+                    uri = info.internalUri,
+                    displayName = info.displayName ?: getString(MessageReaderR.string.unnamed_attachment_title),
+                    mimeType = info.mimeType ?: "application/octet-stream",
+                )
+            }
+            startActivity(
+                AttachmentEditActivity.createIntent(context, editable, messageReference.toIdentityString()),
+            )
+        }
     }
 
     fun onSaveAllAttachments() {

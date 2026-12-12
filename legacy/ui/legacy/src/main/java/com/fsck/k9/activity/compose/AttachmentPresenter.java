@@ -225,9 +225,18 @@ public class AttachmentPresenter {
     }
 
     public boolean loadAllAvailableAttachments(MessageViewInfo messageViewInfo) {
+        return loadAllAvailableAttachments(messageViewInfo, java.util.Collections.emptySet());
+    }
+
+    private boolean loadAllAvailableAttachments(
+            MessageViewInfo messageViewInfo, java.util.Set<Uri> excludedAttachmentUris) {
         boolean allPartsAvailable = true;
 
         for (AttachmentViewInfo attachmentViewInfo : messageViewInfo.attachments) {
+            if (!attachmentViewInfo.inlineAttachment &&
+                    excludedAttachmentUris.contains(attachmentViewInfo.internalUri)) {
+                continue;
+            }
             if (!attachmentViewInfo.isContentAvailable()) {
                 allPartsAvailable = false;
                 continue;
@@ -316,7 +325,15 @@ public class AttachmentPresenter {
     }
 
     public void processMessageToForward(MessageViewInfo messageViewInfo) {
-        boolean isMissingParts = !loadAllAvailableAttachments(messageViewInfo);
+        processMessageToForward(messageViewInfo, java.util.Collections.emptySet());
+    }
+
+    /**
+     * Like {@link #processMessageToForward(MessageViewInfo)}, but leaves out the (non-inline) attachments whose
+     * internal URI is in {@code excludedAttachmentUris}.
+     */
+    public void processMessageToForward(MessageViewInfo messageViewInfo, java.util.Set<Uri> excludedAttachmentUris) {
+        boolean isMissingParts = !loadAllAvailableAttachments(messageViewInfo, excludedAttachmentUris);
         if (isMissingParts) {
             attachmentMvpView.showMissingAttachmentsPartialMessageWarning();
         }

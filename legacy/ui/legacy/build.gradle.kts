@@ -76,6 +76,10 @@ dependencies {
     implementation(libs.kotlinx.datetime)
     implementation(libs.uri)
 
+    // Adding text and signatures to PDF attachments (Apache-2.0)
+    implementation(libs.pdfbox.android)
+    implementation(libs.kotlinx.serialization.json)
+
     implementation(libs.glide)
     annotationProcessor(libs.glide.compiler)
 
@@ -85,6 +89,7 @@ dependencies {
     // This is necessary as RecipientPresenterTest fails to inject
     testImplementation(projects.legacy.common)
     testImplementation(projects.core.testing)
+    testImplementation(projects.core.ui.compose.testing)
     testImplementation(projects.core.android.testing)
     testImplementation(projects.mail.testing)
     testImplementation(projects.legacy.storage)
