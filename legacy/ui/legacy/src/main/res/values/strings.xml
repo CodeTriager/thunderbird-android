@@ -737,6 +737,18 @@
     <string name="integrated_inbox_title">Unified Inbox</string>
     <string name="account_filter_all">All</string>
     <string name="account_filter_rename_hint">Change the name under \"Account name\"</string>
+    <string name="account_filter_group_add">Group</string>
+    <string name="account_filter_group_dialog_title_new">New account group</string>
+    <string name="account_filter_group_dialog_title_edit">Edit account group</string>
+    <string name="account_filter_group_dialog_description">Combine the inboxes of several accounts into one filter, e.g. \"Work\" for your work and team mailboxes.</string>
+    <string name="account_filter_group_name_hint">Name</string>
+    <string name="account_filter_group_color">Color</string>
+    <string name="account_filter_group_accounts">Accounts</string>
+    <string name="account_filter_group_save">Save</string>
+    <string name="account_filter_group_delete">Delete</string>
+    <string name="account_filter_group_error_name">Please enter a name</string>
+    <string name="account_filter_group_error_accounts">Select at least two accounts</string>
+    <string name="account_filter_group_long_press_hint">Long-press the group to edit or delete it</string>
     <!-- Detail of the Unified Inbox, e.g. when choosing what a widget shows. -->
     <string name="unified_inbox_detail">Messages in the inbox of every account</string>
     <string name="unified_outbox_title">Unified Outbox</string>

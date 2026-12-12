@@ -13,6 +13,7 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import assertk.Assert
 import assertk.assertThat
+import assertk.assertions.hasSize
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import assertk.assertions.support.expected
@@ -25,6 +26,7 @@ import com.fsck.k9.mail.AuthType
 import com.fsck.k9.mail.ConnectionSecurity
 import com.fsck.k9.mail.ServerSettings
 import com.fsck.k9.ui.R
+import com.fsck.k9.ui.messagelist.item.AccountTagSpan
 import com.google.android.material.textview.MaterialTextView
 import kotlin.time.ExperimentalTime
 import net.thunderbird.core.android.account.Identity
@@ -59,12 +61,13 @@ class MessageListAdapterTest : RobolectricTest() {
     val listItemListener: MessageListItemActionListener = mock()
 
     @Test
-    fun withShowAccountIndicator_shouldShowAccountIndicator() {
+    fun withShowAccountIndicator_shouldShowAccountTagInSecondLine() {
         val adapter = createAdapter(showAccountIndicator = true)
 
         val view = adapter.createAndBindView()
 
-        assertThat(view.accountIndicatorView).isVisible()
+        assertThat(view.accountIndicatorView).isGone()
+        assertThat(view.secondLineView.accountTagSpans()).hasSize(1)
     }
 
     @Test
@@ -74,6 +77,7 @@ class MessageListAdapterTest : RobolectricTest() {
         val view = adapter.createAndBindView()
 
         assertThat(view.accountIndicatorView).isGone()
+        assertThat(view.secondLineView.accountTagSpans()).hasSize(0)
     }
 
     @Test
@@ -554,6 +558,11 @@ class MessageListAdapterTest : RobolectricTest() {
     val View.threadCountView: MaterialTextView get() = findViewById(R.id.thread_count)
     val View.firstLineView: MaterialTextView get() = findViewById(R.id.subject)
     val View.secondLineView: MaterialTextView get() = findViewById(R.id.preview)
+
+    private fun MaterialTextView.accountTagSpans(): List<AccountTagSpan> {
+        val spanned = text as android.text.Spanned
+        return spanned.getSpans(0, spanned.length, AccountTagSpan::class.java).toList()
+    }
     val View.attachmentCountView: View get() = findViewById(R.id.attachment)
     val View.dateView: MaterialTextView get() = findViewById(R.id.date)
 

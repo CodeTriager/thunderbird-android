@@ -21,9 +21,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +121,9 @@ private fun AccountsWithFolders(
 ) {
     val resources = LocalResources.current
     val folderNameFormatter = remember { FolderNameFormatter(resources) }
+    // The chevron only expands/collapses an account; it never navigates. Expanding another account selects it in the
+    // drawer (so its folders are loaded) without opening its inbox. Collapsing just hides the folders of the selected one.
+    var isSelectedCollapsed by rememberSaveable(state.selectedAccountId) { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
@@ -134,17 +139,25 @@ private fun AccountsWithFolders(
 
         for (account in state.accounts) {
             val isSelected = account.id == state.selectedAccountId
+            val isExpanded = isSelected && !isSelectedCollapsed
 
             item(key = "account_${account.id}") {
                 AccountRow(
                     account = account,
-                    isExpanded = isSelected,
+                    isExpanded = isExpanded,
                     isHighlighted = isSelected && account is UnifiedDisplayAccount,
                     onClick = { onEvent(Event.OnAccountClick(account)) },
+                    onToggleExpand = {
+                        if (isSelected) {
+                            isSelectedCollapsed = !isSelectedCollapsed
+                        } else {
+                            onEvent(Event.SelectAccount(account.id))
+                        }
+                    },
                 )
             }
 
-            if (isSelected) {
+            if (isExpanded) {
                 items(
                     items = state.rootFolder.children,
                     key = { "folder_${account.id}_${it.displayFolder?.folderId ?: '0'}" },
@@ -196,6 +209,7 @@ private fun AccountRow(
     isExpanded: Boolean,
     isHighlighted: Boolean,
     onClick: () -> Unit,
+    onToggleExpand: () -> Unit,
 ) {
     val accountColor = getDisplayAccountColor(account)
     val isUnified = account is UnifiedDisplayAccount
@@ -262,11 +276,21 @@ private fun AccountRow(
                 )
             }
 
-            Icon(
-                imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                tint = BoltTheme.colors.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+            // Separate touch target (48dp) so tapping the arrow doesn't trigger the row's navigation.
+            ClickableSurface(
+                onClick = onToggleExpand,
+                shape = CircleShape,
+                color = Color.Transparent,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        tint = BoltTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         }
     }
 }

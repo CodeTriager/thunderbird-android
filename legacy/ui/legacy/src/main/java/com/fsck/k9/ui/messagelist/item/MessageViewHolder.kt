@@ -16,7 +16,6 @@ import android.widget.TextView
 import androidx.annotation.DimenRes
 import androidx.constraintlayout.widget.Guideline
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.isVisible
 import app.k9mail.core.ui.legacy.designsystem.atom.icon.Icons
 import com.fsck.k9.FontSizes
@@ -26,6 +25,7 @@ import com.fsck.k9.mail.Address
 import com.fsck.k9.ui.R
 import com.fsck.k9.ui.messagelist.MessageListAppearance
 import com.fsck.k9.ui.messagelist.MessageListItem
+import com.fsck.k9.ui.messagelist.accountfilter.AccountFilterBar.Companion.displayLabel
 import com.google.android.material.textview.MaterialTextView
 import java.util.Locale
 import kotlin.math.max
@@ -88,11 +88,6 @@ class MessageViewHolder(
                 threadCount = displayThreadCount,
             )
 
-            if (appearance.showAccountIndicator) {
-                val accountIndicatorDrawable = chipView.drawable.mutate()
-                DrawableCompat.setTint(accountIndicatorDrawable, account.profile.color)
-                chipView.setImageDrawable(accountIndicatorDrawable)
-            }
 
             if (appearance.stars) {
                 starView.isSelected = isStarred
@@ -114,7 +109,20 @@ class MessageViewHolder(
             itemView.setBackgroundColor(selectBackgroundColor(isSelected, isRead, isActive))
             updateWithThreadCount(displayThreadCount)
             val beforePreviewText = if (appearance.senderAboveSubject) subject else displayName
-            val messageStringBuilder = SpannableStringBuilder(beforePreviewText)
+            val messageStringBuilder = SpannableStringBuilder()
+            if (appearance.showAccountIndicator) {
+                // Messages of several accounts are shown together: label each one with its account, in the account
+                // color (replaces the former thin color bar next to the subject).
+                messageStringBuilder.append(account.displayLabel())
+                messageStringBuilder.setSpan(
+                    AccountTagSpan(account.profile.color, res.displayMetrics.density),
+                    0,
+                    messageStringBuilder.length,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+            val tagLength = messageStringBuilder.length
+            messageStringBuilder.append(beforePreviewText)
             if (appearance.previewLines > 0) {
                 val preview = getPreview(isMessageEncrypted, previewText)
                 if (preview.isNotEmpty()) {
@@ -124,7 +132,7 @@ class MessageViewHolder(
             previewView.setTextColor(foregroundColor)
             previewView.setText(messageStringBuilder, TextView.BufferType.SPANNABLE)
 
-            formatPreviewText(previewView, beforePreviewText, isRead, isActive, isSelected)
+            formatPreviewText(previewView, tagLength, beforePreviewText, isRead, isActive, isSelected)
 
             subjectView.typeface = Typeface.create(subjectView.typeface, maybeBoldTypeface)
             subjectView.setTextColor(foregroundColor)
@@ -194,6 +202,7 @@ class MessageViewHolder(
 
     private fun formatPreviewText(
         preview: MaterialTextView,
+        start: Int,
         beforePreviewText: CharSequence,
         messageRead: Boolean,
         active: Boolean,
@@ -202,18 +211,18 @@ class MessageViewHolder(
         val previewText = preview.text as Spannable
         val textColor = selectPreviewTextColor(active, selected)
 
-        val beforePreviewLength = beforePreviewText.length
-        addBeforePreviewSpan(previewText, beforePreviewLength, messageRead)
+        val beforePreviewEnd = start + beforePreviewText.length
+        addBeforePreviewSpan(previewText, start, beforePreviewEnd, messageRead)
 
         previewText.setSpan(
             ForegroundColorSpan(textColor),
-            beforePreviewLength,
+            beforePreviewEnd,
             previewText.length,
             Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
         )
     }
 
-    private fun addBeforePreviewSpan(text: Spannable, length: Int, messageRead: Boolean) {
+    private fun addBeforePreviewSpan(text: Spannable, start: Int, end: Int, messageRead: Boolean) {
         val appearance = appearance()
         val fontSize = if (appearance.senderAboveSubject) {
             appearance.fontSizes.messageListSubject
@@ -223,12 +232,12 @@ class MessageViewHolder(
 
         if (fontSize != FontSizes.FONT_DEFAULT) {
             val span = AbsoluteSizeSpan(fontSize, true)
-            text.setSpan(span, 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(span, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
         if (!messageRead) {
             val span = StyleSpan(Typeface.BOLD)
-            text.setSpan(span, 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(span, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
@@ -314,7 +323,8 @@ class MessageViewHolder(
                 holder.contactPictureView.isVisible = false
             }
 
-            holder.chipView.isVisible = appearance.showAccountIndicator
+            // The account is shown as a colored label at the start of the second line instead (see bind()).
+            holder.chipView.isVisible = false
 
             // 1 preview line is needed even if it is set to 0, because subject is part of the same text view
             holder.previewView.maxLines = max(appearance.previewLines, 1)

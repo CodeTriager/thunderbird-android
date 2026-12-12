@@ -49,6 +49,10 @@ import com.fsck.k9.ui.messagelist.DefaultFolderProvider
 import com.fsck.k9.ui.messagelist.MessageListFragmentBridgeContract
 import com.fsck.k9.ui.messagelist.MessageListFragmentBridgeContract.MessageListFragmentListener
 import com.fsck.k9.ui.messagelist.accountfilter.AccountFilterBar
+import com.fsck.k9.ui.messagelist.accountfilter.AccountFilterBar.Companion.displayLabel
+import com.fsck.k9.ui.messagelist.accountfilter.AccountFilterGroup
+import com.fsck.k9.ui.messagelist.accountfilter.AccountFilterGroupDialog
+import com.fsck.k9.ui.messagelist.accountfilter.AccountFilterGroupStore
 import com.fsck.k9.ui.messageview.MessageViewContainerFragment
 import com.fsck.k9.ui.messageview.MessageViewContainerFragment.MessageViewContainerListener
 import com.fsck.k9.ui.messageview.MessageViewFragment.MessageViewFragmentListener
@@ -151,6 +155,7 @@ open class MessageHomeActivity :
     private var search: LocalMessageSearch? = null
     private var singleFolderMode = false
     private var accountFilterBar: AccountFilterBar? = null
+    private val accountFilterGroupStore by lazy { AccountFilterGroupStore(applicationContext) }
 
     private var messageListActivityConfig: MessageListActivityConfig? = null
 
@@ -1120,8 +1125,17 @@ open class MessageHomeActivity :
 
     override fun setMessageListTitle(title: String, subtitle: String?) {
         if (displayMode != DisplayMode.MESSAGE_VIEW) {
-            setActionBarTitle(title, subtitle)
+            setActionBarTitle(currentAccountFilterGroup()?.name ?: title, subtitle)
         }
+    }
+
+    /** The account group whose combined inbox is displayed, or `null` if the list doesn't show a group. */
+    private fun currentAccountFilterGroup(): AccountFilterGroup? {
+        val currentSearch = search ?: return null
+        if (!currentSearch.isUnified || currentSearch.searchAllAccounts() || isAdditionalMessageListDisplayed) {
+            return null
+        }
+        return accountFilterGroupStore.findByAccountIds(currentSearch.accountIds)
     }
 
     override fun setMessageListProgressEnabled(enable: Boolean) {
@@ -1488,11 +1502,45 @@ open class MessageHomeActivity :
             lifecycleOwner = this,
             accountManager = accountManager,
             messageCountsProvider = messageCountsProvider,
+            groupStore = accountFilterGroupStore,
             allLabel = getString(R.string.account_filter_all),
+            addGroupLabel = getString(R.string.account_filter_group_add),
             onAllSelected = { openUnifiedInboxFromFilter() },
             onAccountSelected = { account -> openAccountInboxFromFilter(account) },
             onAccountLongPress = { account -> openAccountGeneralSettings(account) },
+            onGroupSelected = { group -> openGroupFromFilter(group) },
+            onGroupLongPress = { group -> showAccountFilterGroupDialog(group) },
+            onAddGroup = { showAccountFilterGroupDialog(null) },
         ).also { it.start() }
+    }
+
+    private fun openGroupFromFilter(group: AccountFilterGroup) {
+        collapseSearchView()
+        messageListFragment?.finishActionMode()
+        actionDisplaySearch(this, AccountFilterBar.createGroupSearch(group), noThreading = false, newTask = false)
+    }
+
+    private fun showAccountFilterGroupDialog(existing: AccountFilterGroup?) {
+        val accounts = accountManager.findAll()
+        AccountFilterGroupDialog.show(
+            context = this,
+            accounts = accounts,
+            existing = existing,
+            accountLabel = { it.displayLabel() },
+            onSave = { group ->
+                accountFilterGroupStore.save(group)
+                if (existing == null) {
+                    Toast.makeText(this, R.string.account_filter_group_long_press_hint, Toast.LENGTH_LONG).show()
+                }
+                openGroupFromFilter(group)
+            },
+            onDelete = { group ->
+                accountFilterGroupStore.delete(group.id)
+                if (search?.isUnified == true && search?.accountIds == group.accountIds) {
+                    openUnifiedInboxFromFilter()
+                }
+            },
+        )
     }
 
     /**
@@ -1508,7 +1556,13 @@ open class MessageHomeActivity :
             displayMode == DisplayMode.MESSAGE_VIEW -> AccountFilterBar.Selection.Hidden
             isAdditionalMessageListDisplayed -> AccountFilterBar.Selection.Hidden
             currentSearch.isUnified && currentSearch.unifiedFolderRole == FolderRole.INBOX -> {
-                AccountFilterBar.Selection.All
+                if (currentSearch.searchAllAccounts()) {
+                    AccountFilterBar.Selection.All
+                } else {
+                    accountFilterGroupStore.findByAccountIds(currentSearch.accountIds)
+                        ?.let { AccountFilterBar.Selection.Group(it.id) }
+                        ?: AccountFilterBar.Selection.Hidden
+                }
             }
             singleFolderMode -> {
                 val currentAccount = account

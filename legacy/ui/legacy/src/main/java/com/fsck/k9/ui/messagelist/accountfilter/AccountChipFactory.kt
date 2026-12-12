@@ -24,6 +24,18 @@ import kotlin.math.roundToInt
  * unread messages in a small rounded badge. The selected chip is filled with the account color.
  */
 internal class AccountChipFactory(private val context: Context) {
+    /** The small colored marker in front of the label. */
+    enum class Marker {
+        /** No marker, e.g. for "All". */
+        NONE,
+
+        /** A round dot: a single account. */
+        DOT,
+
+        /** A rounded square: a group of several accounts. */
+        GROUP,
+    }
+
     private val density = context.resources.displayMetrics.density
 
     @Suppress("LongParameterList")
@@ -31,9 +43,10 @@ internal class AccountChipFactory(private val context: Context) {
         label: String,
         unread: Int,
         accentColor: Int,
-        showDot: Boolean,
+        marker: Marker,
         isSelected: Boolean,
     ): Chip {
+        val showDot = marker != Marker.NONE
         val surfaceColor = MaterialColors.getColor(
             context,
             com.google.android.material.R.attr.colorSurface,
@@ -89,16 +102,58 @@ internal class AccountChipFactory(private val context: Context) {
 
             if (showDot) {
                 chipIcon = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
+                    if (marker == Marker.GROUP) {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = GROUP_MARKER_RADIUS_DP * density
+                    } else {
+                        shape = GradientDrawable.OVAL
+                    }
                     setColor(if (isSelected) onAccentColor else accentColor)
                 }
-                chipIconSize = DOT_SIZE_DP * density
+                chipIconSize = (if (marker == Marker.GROUP) GROUP_MARKER_SIZE_DP else DOT_SIZE_DP) * density
                 iconStartPadding = 0f
                 iconEndPadding = 0f
                 isChipIconVisible = true
             } else {
                 isChipIconVisible = false
             }
+        }
+    }
+
+    /**
+     * The trailing "+ Group" chip that opens the dialog to create a new account group.
+     */
+    fun createAddChip(label: String): Chip {
+        val onSurfaceVariant = MaterialColors.getColor(
+            context,
+            com.google.android.material.R.attr.colorOnSurfaceVariant,
+            Color.DKGRAY,
+        )
+        val outlineColor = MaterialColors.getColor(
+            context,
+            com.google.android.material.R.attr.colorOutlineVariant,
+            Color.LTGRAY,
+        )
+        return Chip(context).apply {
+            text = "+  $label"
+            isCheckable = false
+            isClickable = true
+            contentDescription = label
+            shapeAppearanceModel = ShapeAppearanceModel.builder()
+                .setAllCornerSizes(RelativeCornerSize(HALF))
+                .build()
+            chipMinHeight = CHIP_HEIGHT_DP * density
+            setEnsureMinTouchTargetSize(true)
+            textSize = TEXT_SIZE_SP
+            setTextColor(onSurfaceVariant)
+            chipBackgroundColor = ColorStateList.valueOf(Color.TRANSPARENT)
+            chipStrokeWidth = density
+            chipStrokeColor = ColorStateList.valueOf(outlineColor)
+            chipStartPadding = HORIZONTAL_PADDING_DP * density
+            chipEndPadding = HORIZONTAL_PADDING_DP * density
+            textStartPadding = 0f
+            textEndPadding = 0f
+            isChipIconVisible = false
         }
     }
 
@@ -173,6 +228,8 @@ internal class AccountChipFactory(private val context: Context) {
         const val HORIZONTAL_PADDING_DP = 12f
         const val ICON_TEXT_GAP_DP = 7f
         const val DOT_SIZE_DP = 8f
+        const val GROUP_MARKER_SIZE_DP = 10f
+        const val GROUP_MARKER_RADIUS_DP = 2.5f
         const val BADGE_PADDING_DP = 6f
         const val BADGE_MIN_SIZE_DP = 20f
         const val BADGE_GAP_DP = 4f
