@@ -15,7 +15,7 @@
 4. **Actions**: „Fork - Upstream sync“ öffnen, falls nötig aktivieren und einmal mit „Run workflow“ starten.
 5. Optional **Settings → General → Features → Issues** einschalten. Dann gibt es bei Problemen ein Issue.
 
-Läuft das Token ab, schlägt der Sync fehl. Dann ein neues anlegen und das Secret ersetzen.
+Der Sync prüft das Token bei jedem Lauf und legt dafür kurz den Branch `fork-sync-token-check` an. Läuft das Token ab, schlägt der Sync fehl. Dann ein neues anlegen und das Secret ersetzen.
 
 ## Updates aufs Handy
 

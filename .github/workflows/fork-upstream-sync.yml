@@ -38,17 +38,41 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Merge upstream
-        id: merge
+      - name: Check token
         env:
-          HAS_TOKEN: ${{ secrets.FORK_SYNC_TOKEN != '' }}
+          FORK_SYNC_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
+          CHECK_BRANCH: fork-sync-token-check
         run: |
-          if [ "$HAS_TOKEN" != "true" ]; then
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$FORK_SYNC_TOKEN" ]; then
             echo "::error::Secret FORK_SYNC_TOKEN is missing, see FORK.md."
             exit 1
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${FORK_SYNC_TOKEN}@github.com/${GITHUB_REPOSITORY}"
+          if ! git push --dry-run "$remote" "HEAD:refs/heads/${CHECK_BRANCH}"; then
+            echo "::error::FORK_SYNC_TOKEN is invalid, expired or lacks Contents: Read and write for this repository."
+            exit 1
+          fi
+
+          # Only a real push shows whether the token may change workflow files, so use a temporary branch
+          file=.github/workflows/fork-token-check.yml
+          printf 'on: workflow_dispatch\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: "true"\n' > "$file"
+          git add "$file"
+          tree=$(git write-tree)
+          git rm -q --cached "$file"
+          rm "$file"
+          commit=$(git commit-tree "$tree" -p HEAD -m "Temporary token check")
+          if ! git push --force "$remote" "${commit}:refs/heads/${CHECK_BRANCH}"; then
+            echo "::error::FORK_SYNC_TOKEN lacks Workflows: Read and write, see FORK.md."
+            exit 1
+          fi
+          git push "$remote" --delete "$CHECK_BRANCH"
+          echo "The token may push to this repository and change workflow files."
+
+      - name: Merge upstream
+        id: merge
+        run: |
           git fetch --no-tags https://github.com/thunderbird/thunderbird-android main
           upstream=$(git rev-parse FETCH_HEAD)
 
