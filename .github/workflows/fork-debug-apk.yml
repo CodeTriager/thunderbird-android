@@ -1,10 +1,11 @@
 ---
-# Builds an installable debug APK of this fork and attaches it to the workflow run.
+# Tests this fork, builds an installable debug APK and publishes it as a GitHub release.
+# Update apps such as Obtainium pick up new versions from the releases, see FORK.md.
 #
 # The APK is signed with the key stored in the repository secret DEBUG_KEYSTORE_BASE64
 # (a base64-encoded Android debug keystore, password "android", alias "androiddebugkey"),
 # so every build can be installed as an update over the previous one.
-name: Fork - Debug APK
+name: Fork - Release APK
 
 on:
   push:
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # For creating the release
 
 concurrency:
   group: fork-debug-apk-${{ github.ref }}
@@ -21,7 +22,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build debug APK
+    name: Test, build and release
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -29,7 +30,10 @@ jobs:
       - name: Checkout the repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
+          # The version code is the number of commits. Only the commits are needed for that, not old files.
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
 
       - name: Install signing key
         env:
@@ -46,21 +50,45 @@ jobs:
         id: setup-gradle
         uses: ./.github/actions/setup-gradle
 
+      - name: Set version
+        run: |
+          file=app-thunderbird/build.gradle.kts
+          code=$(git rev-list --count HEAD)
+          sed -i -E \
+            -e "s/^( *versionCode = )[0-9]+$/\1${code}/" \
+            -e "s/^( *versionName = \"[^\"]+)\"$/\1.${code}\"/" "$file"
+          # Fail instead of releasing the wrong version if upstream changes the format
+          grep -qE "^ *versionCode = ${code}$" "$file"
+          grep -qE "^ *versionName = \".+\.${code}\"$" "$file"
+
+      - name: Run tests
+        run: |
+          ./gradlew :legacy:ui:legacy:testDebugUnitTest \
+                    :legacy:core:testDebugUnitTest \
+                    :feature:navigation:drawer:dropdown:testDebugUnitTest
+
       - name: Build APK
         run: ./gradlew :app-thunderbird:assembleFossDebug
 
-      - name: Rename APK
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          dir=app-thunderbird/build/outputs/apk/foss/debug
+          # The tag equals the version name of the app, so that update apps can compare the two
+          version=$(jq -er '.elements[0].versionName' "$dir/output-metadata.json")
+          if gh release view "$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $version already exists, nothing to do."
+            exit 0
+          fi
           mkdir -p out
-          cp app-thunderbird/build/outputs/apk/foss/debug/app-thunderbird-foss-debug.apk \
-             "out/Thunderbird-Fork-debug-${GITHUB_RUN_NUMBER}.apk"
-
-      - name: Upload APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Thunderbird-Fork-debug-${{ github.run_number }}
-          path: out/*.apk
-          retention-days: 30
+          cp "$dir/app-thunderbird-foss-debug.apk" "out/Thunderbird-Fork-${version}.apk"
+          gh release create "$version" out/*.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Thunderbird Fork $version" \
+            --notes "Built from $GITHUB_SHA" \
+            --latest
 
       - name: Prepare Gradle cache
         if: ${{ steps.setup-gradle.outputs.cache-primary-key != '' }}

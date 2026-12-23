@@ -1,0 +1,135 @@
+---
+# Merges the current state of thunderbird/thunderbird-android into this fork once a week.
+#
+# The merge is pushed only if it has no conflicts, compiles and passes the tests. The push then starts
+# "Fork - Release APK". If anything goes wrong, the branch and the last release stay as they are.
+#
+# Needs the repository secret FORK_SYNC_TOKEN, see FORK.md.
+name: Fork - Upstream sync
+
+on:
+  schedule:
+    - cron: '23 3 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write # For reporting a failed sync
+
+concurrency:
+  group: fork-upstream-sync
+  cancel-in-progress: false
+
+env:
+  FORK_BRANCH: feature/account-filter-bar
+
+jobs:
+  sync:
+    name: Merge upstream
+    if: ${{ github.repository_owner != 'thunderbird' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout the fork
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.FORK_BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge upstream
+        id: merge
+        env:
+          HAS_TOKEN: ${{ secrets.FORK_SYNC_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Secret FORK_SYNC_TOKEN is missing, see FORK.md."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags https://github.com/thunderbird/thunderbird-android main
+          upstream=$(git rev-parse FETCH_HEAD)
+
+          if git merge-base --is-ancestor "$upstream" HEAD; then
+            echo "Already up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! git merge --no-commit --no-ff "$upstream"; then
+            # The dependency lists are generated. Take any version, they are written again below.
+            git diff --name-only --diff-filter=U -- 'app-*/dependencies/*.txt' > generated.tmp
+            while read -r file; do
+              git checkout --theirs -- "$file"
+              git add -- "$file"
+            done < generated.tmp
+            rm generated.tmp
+
+            conflicts=$(git diff --name-only --diff-filter=U)
+            if [ -n "$conflicts" ]; then
+              echo "::error::Merge conflicts in: ${conflicts//$'\n'/, }"
+              {
+                echo "conflicts<<END_OF_LIST"
+                echo "$conflicts"
+                echo "END_OF_LIST"
+              } >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
+          fi
+          git commit -m "Merge upstream thunderbird-android ${upstream:0:10}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Gradle environment
+        if: ${{ steps.merge.outputs.changed == 'true' }}
+        uses: ./.github/actions/setup-gradle
+
+      - name: Update dependency lists
+        if: ${{ steps.merge.outputs.changed == 'true' }}
+        run: |
+          ./gradlew :app-thunderbird:dependencyGuardBaseline
+          git add app-thunderbird/dependencies
+          git diff --cached --quiet || git commit --amend --no-edit
+
+      - name: Compile and test
+        if: ${{ steps.merge.outputs.changed == 'true' }}
+        run: |
+          ./gradlew :app-thunderbird:assembleFossDebug \
+                    :legacy:ui:legacy:testDebugUnitTest \
+                    :legacy:core:testDebugUnitTest \
+                    :feature:navigation:drawer:dropdown:testDebugUnitTest
+
+      - name: Push
+        if: ${{ steps.merge.outputs.changed == 'true' }}
+        env:
+          # The default token must not push workflow files, and its pushes do not start other workflows
+          FORK_SYNC_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
+        run: |
+          git push "https://x-access-token:${FORK_SYNC_TOKEN}@github.com/${GITHUB_REPOSITORY}" \
+            "HEAD:refs/heads/${FORK_BRANCH}"
+
+      - name: Report failure
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFLICTS: ${{ steps.merge.outputs.conflicts }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Upstream sync failed"
+          body="The last release stays in place. Details: ${RUN_URL}"
+          if [ -n "$CONFLICTS" ]; then
+            body="${body}"$'\n\nConflicts in:\n'"${CONFLICTS}"
+          fi
+          echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}" --jq .has_issues)" != "true" ]; then
+            echo "::warning::Issues are disabled in this repository, so none was created."
+            exit 0
+          fi
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
