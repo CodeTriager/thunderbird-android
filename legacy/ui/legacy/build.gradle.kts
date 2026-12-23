@@ -78,9 +78,7 @@ dependencies {
 
     // Adding text and signatures to PDF attachments (Apache-2.0)
     implementation(libs.pdfbox.android)
-    implementation(libs.tesseract4android) {
-        artifact { type = "aar" }
-    }
+    implementation(libs.tesseract4android)
     implementation(libs.kotlinx.serialization.json)
 
     implementation(libs.glide)

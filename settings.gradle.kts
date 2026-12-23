@@ -43,18 +43,11 @@ dependencyResolutionManagement {
                 includeGroup("org.mozilla.telemetry")
             }
         }
-        // Tesseract4Android: JitPack serves the AAR but not its POM, so resolve the artifact directly.
-        maven(url = "https://jitpack.io") {
-            name = "jitpackTesseract"
-            metadataSources { artifact() }
-            mavenContent {
-                includeGroup("com.github.adaptech-cz.Tesseract4Android")
-            }
-        }
         maven(url = "https://jitpack.io") {
             mavenContent {
                 includeGroup("com.github.ByteHamster")
                 includeGroup("com.github.cketti")
+                includeGroup("cz.adaptech.tesseract4android")
             }
         }
         maven(url = "https://central.sonatype.com/repository/maven-snapshots/") {
