@@ -135,7 +135,7 @@ class AttachmentController internal constructor(
         controller.loadAttachment(
             part = attachment.part,
             listener = object : SimpleMessagingListener() {
-                override fun loadAttachmentFinished(accountId: AccountId?, message: Message?, part: Part?) {
+                override fun loadAttachmentFinished(accountId: AccountId, message: Message, part: Part) {
                     attachment.setContentAvailable()
                     attachmentDisplayController.hideAttachmentLoadingDialogOnMainThread()
                     if (continuation.isActive) {
@@ -144,9 +144,9 @@ class AttachmentController internal constructor(
                 }
 
                 override fun loadAttachmentFailed(
-                    accountId: AccountId?,
-                    message: Message?,
-                    part: Part?,
+                    accountId: AccountId,
+                    message: Message,
+                    part: Part,
                     reason: String?,
                 ) {
                     attachmentDisplayController.hideAttachmentLoadingDialogOnMainThread()

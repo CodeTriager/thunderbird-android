@@ -6,6 +6,7 @@ import app.k9mail.legacy.message.controller.MessageReference
 import com.fsck.k9.mailstore.MessageColumns
 import net.thunderbird.core.android.account.LegacyAccount
 import net.thunderbird.core.android.account.LegacyAccountManager
+import net.thunderbird.feature.mail.folder.LegacyFolderIdFactory
 
 /** An email a workflow applies to. */
 data class WorkflowTask(
@@ -106,7 +107,12 @@ class WorkflowTaskFinder(
             }
 
             account.inboxFolderId?.let { inbox ->
-                query(account, "${MessageColumns.FOLDER_ID} = ? AND ${MessageColumns.DATE} > ?", inbox, since)
+                query(
+                    account,
+                    "${MessageColumns.FOLDER_ID} = ? AND ${MessageColumns.DATE} > ?",
+                    LegacyFolderIdFactory.toLegacyId(inbox),
+                    since,
+                )
                     .forEach { collect(it, inInbox = true) }
             }
             // Assigned emails outside the inbox or older than the time span.
@@ -115,7 +121,12 @@ class WorkflowTaskFinder(
                 .filter { it.accountId == account.id && it.toIdentityString() !in seen }
                 .distinct()
                 .forEach { reference ->
-                    query(account, "${MessageColumns.UID} = ? AND ${MessageColumns.FOLDER_ID} = ?", reference.uid, reference.folderId)
+                    query(
+                        account,
+                        "${MessageColumns.UID} = ? AND ${MessageColumns.FOLDER_ID} = ?",
+                        reference.uid,
+                        LegacyFolderIdFactory.toLegacyId(reference.folderId),
+                    )
                         .forEach { collect(it, inInbox = false) }
                 }
         }

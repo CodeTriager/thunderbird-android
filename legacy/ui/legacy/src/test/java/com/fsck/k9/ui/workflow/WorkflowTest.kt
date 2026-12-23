@@ -48,6 +48,8 @@ import net.thunderbird.components.ui.bolt.theme.thunderbird.ThunderbirdBoltTheme
 import net.thunderbird.core.android.account.LegacyAccount
 import net.thunderbird.core.android.account.LegacyAccountManager
 import net.thunderbird.feature.account.AccountIdFactory
+import net.thunderbird.feature.mail.folder.LegacyFolderIdFactory
+import net.thunderbird.feature.mail.message.LegacyMessageIdFactory
 import org.junit.After
 import org.junit.Before
 import org.mockito.kotlin.any
@@ -213,6 +215,35 @@ internal class WorkflowTest : ComposeTest() {
 
         store.markDone(tasks.first().messageReference, application.id)
         assertThat(finder.find(now = now).filter { it.isOpen }.map { it.subject }).containsExactly("Mitgliedsantrag Erika")
+    }
+
+    @Test
+    fun taskFinder_queriesFoldersByTheirDatabaseId() {
+        val store = WorkflowStore(app)
+        store.save(application)
+        val assigned = reference(uid = "42")
+        store.assign(WorkflowAssignment(assigned, application.id, "Lisa", "lisa@example.org", "Beitritt", 0L))
+        val account = mock<LegacyAccount> {
+            on { id } doReturn AccountIdFactory.of(ACCOUNT_UUID)
+            on { inboxFolderId } doReturn INBOX
+            on { name } doReturn "Verein"
+            on { email } doReturn "vorstand@example.org"
+        }
+        val accountManager = mock<LegacyAccountManager> { on { findAll() } doReturn listOf(account) }
+        val queries = mutableListOf<List<String>>()
+        val repository = mock<MessageListRepository> {
+            on { getMessages(any(), any(), any(), any(), any<MessageMapper<Any>>()) } doAnswer { invocation ->
+                queries += invocation.getArgument<Array<String>>(2).toList()
+                emptyList()
+            }
+        }
+
+        WorkflowTaskFinder(accountManager, repository, store).find(now = WorkflowTaskFinder.DEFAULT_DAYS * DAY_MILLIS)
+
+        assertThat(queries).containsExactly(
+            listOf(INBOX_DATABASE_ID.toString(), "0"),
+            listOf("42", INBOX_DATABASE_ID.toString()),
+        )
     }
 
     @Test
@@ -460,7 +491,7 @@ internal class WorkflowTest : ComposeTest() {
 
     private fun message(uid: String, email: String, name: String, subject: String, date: Long) =
         object : MessageDetailsAccessor {
-            override val id = uid.toLong()
+            override val id = LegacyMessageIdFactory.of(AccountIdFactory.of(ACCOUNT_UUID).value, uid.toLong())
             override val messageServerId = uid
             override val folderId = INBOX
             override val fromAddresses = listOf(Address(email, name))
@@ -488,6 +519,8 @@ internal class WorkflowTest : ComposeTest() {
 
     private companion object {
         const val ACCOUNT_UUID = "a1b2c3d4-0000-4000-8000-000000000001"
-        const val INBOX = 7L
+        const val INBOX_DATABASE_ID = 7L
+        const val DAY_MILLIS = 24L * 60 * 60 * 1000
+        val INBOX = LegacyFolderIdFactory.of(AccountIdFactory.of(ACCOUNT_UUID).value, INBOX_DATABASE_ID)
     }
 }

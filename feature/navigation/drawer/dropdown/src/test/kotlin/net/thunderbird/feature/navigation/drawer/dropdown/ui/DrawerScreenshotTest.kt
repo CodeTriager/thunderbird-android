@@ -14,6 +14,7 @@ import kotlinx.collections.immutable.persistentListOf
 import net.thunderbird.feature.account.AccountIdFactory
 import net.thunderbird.feature.account.avatar.Avatar
 import net.thunderbird.feature.mail.folder.FolderType
+import net.thunderbird.feature.mail.folder.LegacyFolderIdFactory
 import net.thunderbird.feature.mail.folder.api.Folder
 import net.thunderbird.feature.navigation.drawer.api.NavigationDrawerExternalContract.DrawerConfig
 import net.thunderbird.feature.navigation.drawer.dropdown.domain.entity.DisplayTreeFolder
@@ -46,7 +47,12 @@ internal class DrawerScreenshotTest : ComposeTest() {
         ).map { (id, type, unread) ->
             val displayFolder = MailDisplayFolder(
                 accountId = privat.id,
-                folder = Folder(id = id, name = type.name, type = type, isLocalOnly = false),
+                folder = Folder(
+                    id = LegacyFolderIdFactory.of(privat.id.value, id),
+                    name = type.name,
+                    type = type,
+                    isLocalOnly = false,
+                ),
                 isInTopGroup = true,
                 unreadMessageCount = unread,
                 starredMessageCount = 0,

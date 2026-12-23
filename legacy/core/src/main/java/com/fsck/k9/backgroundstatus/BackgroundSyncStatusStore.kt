@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import app.k9mail.legacy.message.controller.SimpleMessagingListener
 import net.thunderbird.feature.account.AccountId
+import net.thunderbird.feature.mail.folder.FolderId
 
 /**
  * Remembers when mail was last synchronized successfully (or unsuccessfully), so the user can see whether background
@@ -57,11 +58,11 @@ class BackgroundSyncStatusStore(context: Context) {
 class BackgroundSyncStatusListener(
     private val store: BackgroundSyncStatusStore,
 ) : SimpleMessagingListener() {
-    override fun synchronizeMailboxFinished(accountId: AccountId, folderId: Long) {
+    override fun synchronizeMailboxFinished(accountId: AccountId, folderId: FolderId) {
         store.recordSuccess()
     }
 
-    override fun synchronizeMailboxFailed(accountId: AccountId, folderId: Long, message: String?) {
+    override fun synchronizeMailboxFailed(accountId: AccountId, folderId: FolderId, message: String?) {
         store.recordFailure(message)
     }
 }

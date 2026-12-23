@@ -57,6 +57,7 @@ import net.thunderbird.feature.navigation.drawer.dropdown.domain.entity.DisplayF
 import net.thunderbird.feature.navigation.drawer.dropdown.domain.entity.DisplayTreeFolder
 import net.thunderbird.feature.navigation.drawer.dropdown.domain.entity.MailDisplayAccount
 import net.thunderbird.feature.navigation.drawer.dropdown.domain.entity.MailDisplayFolder
+import net.thunderbird.feature.navigation.drawer.dropdown.domain.entity.PlaceholderDisplayFolder
 import net.thunderbird.feature.navigation.drawer.dropdown.domain.entity.UnifiedDisplayAccount
 import net.thunderbird.feature.navigation.drawer.dropdown.ui.DrawerContract.Event
 import net.thunderbird.feature.navigation.drawer.dropdown.ui.DrawerContract.State
@@ -334,7 +335,7 @@ private fun FolderRow(
 
     ClickableSurface(
         onClick = {
-            if (displayFolder is MailDisplayFolder && displayFolder.isPlaceholder) {
+            if (displayFolder is PlaceholderDisplayFolder) {
                 isExpanded.value = !isExpanded.value
             } else {
                 onClick(displayFolder)
@@ -391,7 +392,11 @@ private fun FolderRow(
                 selectedFolderId = selectedFolderId,
                 onClick = onClick,
                 depth = depth + 1,
-                parentPrefix = if (displayFolder is MailDisplayFolder) displayFolder.folder.name else null,
+                parentPrefix = when (displayFolder) {
+                    is MailDisplayFolder -> displayFolder.folder.name
+                    is PlaceholderDisplayFolder -> displayFolder.path
+                    else -> null
+                },
             )
         }
     }
