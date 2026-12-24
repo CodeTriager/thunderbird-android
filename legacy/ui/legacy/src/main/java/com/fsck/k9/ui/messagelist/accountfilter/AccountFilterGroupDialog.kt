@@ -19,6 +19,7 @@ import androidx.core.widget.CompoundButtonCompat
 import com.fsck.k9.ui.R
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.util.UUID
@@ -151,6 +152,15 @@ internal object AccountFilterGroupDialog {
         }
         content.addView(accountsError)
 
+        val hideAccountsSwitch = MaterialSwitch(context).apply {
+            id = R.id.account_filter_group_hide_accounts
+            setText(R.string.account_filter_group_hide_accounts)
+            textSize = 16f
+            isChecked = existing?.hideAccounts ?: true
+            minHeight = dp(48)
+        }
+        content.addView(hideAccountsSwitch, marginTop(dp(8)))
+
         val scroll = ScrollView(context).apply {
             addView(content)
         }
@@ -195,6 +205,7 @@ internal object AccountFilterGroupDialog {
                             name = name,
                             color = selectedColor,
                             accountIds = selectedAccounts.toSet<AccountId>(),
+                            hideAccounts = hideAccountsSwitch.isChecked,
                         ),
                     )
                     dialog.dismiss()

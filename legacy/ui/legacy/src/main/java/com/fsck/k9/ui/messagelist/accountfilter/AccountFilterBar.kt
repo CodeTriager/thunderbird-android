@@ -158,8 +158,10 @@ internal class AccountFilterBar(
             )
         }
 
+        val hiddenAccountIds = hiddenAccountIds(currentData.groups.map { it.group }, currentSelection)
         for (entry in currentData.accounts) {
             val account = entry.account
+            if (account.id in hiddenAccountIds) continue
             chipGroup.addView(
                 createChip(
                     label = account.displayLabel(),
@@ -217,6 +219,15 @@ internal class AccountFilterBar(
             return LocalMessageSearch.createUnifiedSearch(FolderRole.INBOX).apply {
                 group.accountIds.forEach { addAccountId(it) }
             }
+        }
+
+        /**
+         * The accounts without a chip of their own because a group in [groups] stands for them. The selected account
+         * is never hidden, so the bar always shows what is open.
+         */
+        fun hiddenAccountIds(groups: List<AccountFilterGroup>, selection: Selection): Set<AccountId> {
+            val hidden = groups.filter { it.hideAccounts }.flatMap { it.accountIds }.toSet()
+            return if (selection is Selection.Account) hidden - selection.accountId else hidden
         }
 
         fun LegacyAccount.displayLabel(): String {

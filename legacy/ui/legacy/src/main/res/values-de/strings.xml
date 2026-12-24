@@ -528,6 +528,7 @@
     <string name="account_filter_group_name_hint">Name</string>
     <string name="account_filter_group_color">Farbe</string>
     <string name="account_filter_group_accounts">Konten</string>
+    <string name="account_filter_group_hide_accounts">Diese Konten in der Leiste ausblenden</string>
     <string name="account_filter_group_save">Speichern</string>
     <string name="account_filter_group_delete">Löschen</string>
     <string name="account_filter_group_error_name">Bitte gib einen Namen ein</string>

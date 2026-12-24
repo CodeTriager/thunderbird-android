@@ -18,6 +18,8 @@ data class AccountFilterGroup(
     val name: String,
     val color: Int,
     val accountIds: Set<AccountId>,
+    /** Whether the accounts of this group get no chip of their own next to the group. */
+    val hideAccounts: Boolean = true,
 )
 
 /**
@@ -69,6 +71,7 @@ class AccountFilterGroupStore(context: Context) {
                     put(KEY_NAME, group.name)
                     put(KEY_COLOR, group.color)
                     put(KEY_ACCOUNTS, JSONArray(group.accountIds.map { it.value.toString() }))
+                    put(KEY_HIDE_ACCOUNTS, group.hideAccounts)
                 },
             )
         }
@@ -90,6 +93,7 @@ class AccountFilterGroupStore(context: Context) {
                     accountIds = (0 until accounts.length())
                         .mapNotNull { runCatching { AccountIdFactory.of(accounts.getString(it)) }.getOrNull() }
                         .toSet(),
+                    hideAccounts = item.optBoolean(KEY_HIDE_ACCOUNTS, true),
                 )
             }
         } catch (_: org.json.JSONException) {
@@ -104,5 +108,6 @@ class AccountFilterGroupStore(context: Context) {
         const val KEY_NAME = "name"
         const val KEY_COLOR = "color"
         const val KEY_ACCOUNTS = "accounts"
+        const val KEY_HIDE_ACCOUNTS = "hide_accounts"
     }
 }

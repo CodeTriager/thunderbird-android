@@ -753,6 +753,7 @@
     <string name="account_filter_group_name_hint">Name</string>
     <string name="account_filter_group_color">Color</string>
     <string name="account_filter_group_accounts">Accounts</string>
+    <string name="account_filter_group_hide_accounts">Hide these accounts from the bar</string>
     <string name="account_filter_group_save">Save</string>
     <string name="account_filter_group_delete">Delete</string>
     <string name="account_filter_group_error_name">Please enter a name</string>
